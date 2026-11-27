@@ -1,0 +1,372 @@
+import AppKit
+import MorrowCore
+import SwiftUI
+
+struct StatusMenuPopoverView: View {
+    @ObservedObject private var l10n = L10n.shared
+    @ObservedObject private var screenMonitor = ScreenMonitor.shared
+    @ObservedObject private var updater = UpdateChecker.shared
+
+    @AppStorage(SettingsKey.islandEnabled) private var islandEnabled = SettingsDefaults.islandEnabled
+    @AppStorage(SettingsKey.displayConfigurations) private var displayConfigurationsRaw = ""
+    @AppStorage(SettingsKey.islandUITheme) private var islandUIThemeRaw = SettingsDefaults.islandUITheme
+    @AppStorage(SettingsKey.soundEnabled) private var soundEnabled = SettingsDefaults.soundEnabled
+
+    var appState: AppState?
+    var displaysOverride: [DisplayDescriptor]? = nil
+
+    var onToggleIsland: () -> Void
+    var onToggleDisplay: (String) -> Void
+    var onOpenSettings: (SettingsPage?) -> Void
+    var onCheckForUpdates: () -> Void
+    var onQuit: () -> Void
+
+    @State private var hoveredTile: String?
+
+    private var displays: [DisplayDescriptor] {
+        displaysOverride ?? screenMonitor.displays
+    }
+
+    private var configs: [String: DisplayConfiguration] {
+        DisplayConfigurationPlanner.resolvedConfigurations(
+            stored: DisplayConfigurationCodec.decode(displayConfigurationsRaw),
+            displays: displays,
+            displayChoice: SettingsManager.shared.displayChoice,
+            legacyMode: SettingsManager.shared.islandDisplayMode,
+            legacyTopOffset: SettingsManager.shared.dynamicIslandTopOffset
+        ).configs
+    }
+
+    private var isIslandActive: Bool {
+        islandEnabled && StatusItemController.activeDisplayCount(displays: displays, configs: configs) > 0
+    }
+
+    private var summaryText: String {
+        DisplaySettingsSummaryFormatter.summary(
+            islandEnabled: islandEnabled,
+            displays: displays,
+            configs: configs,
+            l10n: l10n
+        )
+    }
+
+    private var activeSessionCount: Int {
+        appState?.sessions.count ?? 0
+    }
+
+    private var currentTheme: IslandUITheme {
+        IslandUITheme(rawValue: islandUIThemeRaw) ?? .pixel
+    }
+
+    private var updateAvailableVersion: String? {
+        if case let .available(version) = updater.state {
+            return version
+        }
+        return nil
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            headerSection
+            islandToggleCard
+            quickControlsGrid
+            actionListSection
+        }
+        .padding(12)
+        .frame(width: 280)
+    }
+
+    private var headerSection: some View {
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(width: 28, height: 28)
+                Image(nsImage: StatusItemController.menuBarIcon())
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
+                    .foregroundStyle(.primary)
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text("Morrow")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text("v\(AppVersion.current)")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+                }
+
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(isIslandActive ? Color.green : Color.secondary.opacity(0.45))
+                        .frame(width: 6, height: 6)
+                    Text(summaryText)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 4)
+
+            if activeSessionCount > 0 {
+                HStack(spacing: 3) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 9, weight: .semibold))
+                    Text("\(activeSessionCount)")
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                }
+                .foregroundStyle(.blue)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.blue.opacity(0.14)))
+            }
+        }
+    }
+
+    private var islandToggleCard: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: isIslandActive ? "macwindow" : "eye.slash")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(isIslandActive ? Color.accentColor : Color.secondary)
+                    .frame(width: 18)
+
+                Text(l10n["island_enabled"])
+                    .font(.system(size: 12.5, weight: .medium))
+                    .lineLimit(1)
+
+                Spacer(minLength: 8)
+
+                Toggle("", isOn: Binding(
+                    get: { isIslandActive },
+                    set: { _ in onToggleIsland() }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .labelsHidden()
+            }
+
+            if displays.count > 1 && isIslandActive {
+                Divider().opacity(0.5)
+
+                VStack(spacing: 4) {
+                    ForEach(displays) { display in
+                        let config = configs[display.id]
+                            ?? DisplayDescriptor.defaultConfiguration(hasNotch: display.hasNotch, enabled: false)
+                        let modeLabel = config.displayMode == .notch
+                            ? l10n["display_mode_notch"]
+                            : l10n["display_mode_dynamic_island"]
+
+                        Button {
+                            onToggleDisplay(display.id)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: config.enabled ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(config.enabled ? Color.accentColor : Color.secondary)
+
+                                Text(display.name)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(config.enabled ? .primary : .secondary)
+                                    .lineLimit(1)
+
+                                Spacer(minLength: 4)
+
+                                Text(modeLabel)
+                                    .font(.system(size: 10, weight: .medium))
+                                    .foregroundStyle(.secondary)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color.primary.opacity(0.06)))
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.primary.opacity(0.05))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+                )
+        )
+    }
+
+    private var quickControlsGrid: some View {
+        HStack(spacing: 8) {
+            quickControlTile(
+                id: "appearance",
+                icon: currentTheme == .modern ? "sparkles" : "square.grid.3x3.fill",
+                iconActive: true,
+                title: l10n["appearance"],
+                value: currentTheme == .modern ? "Modern" : "Pixel"
+            ) {
+                islandUIThemeRaw = currentTheme == .modern
+                    ? IslandUITheme.pixel.rawValue
+                    : IslandUITheme.modern.rawValue
+            }
+
+            quickControlTile(
+                id: "sound",
+                icon: soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
+                iconActive: soundEnabled,
+                title: l10n["sound"],
+                value: soundEnabled ? "ON" : l10n["mute"]
+            ) {
+                soundEnabled.toggle()
+            }
+        }
+    }
+
+    private func quickControlTile(
+        id: String,
+        icon: String,
+        iconActive: Bool,
+        title: String,
+        value: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        let isHovered = hoveredTile == id
+        return Button(action: action) {
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(iconActive ? Color.accentColor : Color.primary.opacity(0.1))
+                        .frame(width: 26, height: 26)
+                    Image(systemName: icon)
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(iconActive ? Color.white : Color.secondary)
+                }
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(value)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? 0.09 : 0.05))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            hoveredTile = hovering ? id : (hoveredTile == id ? nil : hoveredTile)
+        }
+    }
+
+    private var actionListSection: some View {
+        VStack(spacing: 2) {
+            StatusPopoverActionRow(
+                title: l10n["settings_ellipsis"],
+                icon: "gearshape",
+                shortcut: "⌘,",
+                action: { onOpenSettings(nil) }
+            )
+
+            StatusPopoverActionRow(
+                title: l10n["check_for_updates"],
+                icon: "arrow.triangle.2.circlepath",
+                badge: updateAvailableVersion.map { "v\($0)" },
+                action: onCheckForUpdates
+            )
+
+            Divider()
+                .padding(.vertical, 3)
+
+            StatusPopoverActionRow(
+                title: l10n["quit"],
+                icon: "power",
+                shortcut: "⌘Q",
+                isDestructive: true,
+                action: onQuit
+            )
+        }
+    }
+}
+
+private struct StatusPopoverActionRow: View {
+    let title: String
+    let icon: String
+    var shortcut: String? = nil
+    var badge: String? = nil
+    var isDestructive: Bool = false
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(isDestructive ? Color.red : Color.secondary)
+                    .frame(width: 16)
+
+                Text(title)
+                    .font(.system(size: 12))
+                    .foregroundStyle(isDestructive ? Color.red : Color.primary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                if let badge {
+                    Text(badge)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1.5)
+                        .background(Capsule().fill(Color.blue))
+                } else if let shortcut {
+                    Text(shortcut)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(
+                        isHovered
+                            ? (isDestructive ? Color.red.opacity(0.12) : Color.primary.opacity(0.08))
+                            : Color.clear
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovered = hovering
+        }
+    }
+}

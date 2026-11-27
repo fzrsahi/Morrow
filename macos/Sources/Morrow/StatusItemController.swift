@@ -1,20 +1,25 @@
 import AppKit
 import MorrowCore
-
-extension UserDefaults {
-    @objc dynamic var hideWhenNoSession: Bool {
-        bool(forKey: SettingsKey.hideWhenNoSession)
-    }
-}
+import SwiftUI
 
 @MainActor
-final class StatusItemController: NSObject, NSMenuDelegate {
+final class StatusItemController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     static let shared = StatusItemController()
 
+    weak var appState: AppState?
+
     private var statusItem: NSStatusItem?
-    private var observation: NSKeyValueObservation?
+    private var popover: NSPopover?
+    private var globalClickMonitor: Any?
+    private var localKeyMonitor: Any?
+
+    private var statusHeaderItem: NSMenuItem?
     private var toggleIslandItem: NSMenuItem?
+    private var displaysMenuItem: NSMenuItem?
+    private var appearanceMenuItem: NSMenuItem?
+    private var soundItem: NSMenuItem?
     private var settingsItem: NSMenuItem?
+    private var checkUpdatesItem: NSMenuItem?
     private var quitItem: NSMenuItem?
     private lazy var menu: NSMenu = makeMenu()
 
@@ -35,15 +40,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     func startObserving() {
-        syncVisibility()
-        observation = UserDefaults.standard.observe(
-            \.hideWhenNoSession, options: [.new]
-        ) { [weak self] _, _ in
-            Task { @MainActor in self?.syncVisibility() }
-        }
-    }
-
-    private func syncVisibility() {
         showStatusItem()
     }
 
@@ -53,9 +49,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             if let button = item.button {
                 button.image = Self.menuBarIcon()
                 button.imageScaling = .scaleProportionallyDown
-                button.toolTip = "CodeIsland"
+                button.toolTip = "Morrow"
+                button.target = self
+                button.action = #selector(handleStatusButtonClick(_:))
+                button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             }
-            item.menu = menu
             statusItem = item
         }
     }
@@ -94,15 +92,137 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         return image
     }
 
-    private func hideStatusItem() {
-        guard let statusItem else { return }
-        NSStatusBar.system.removeStatusItem(statusItem)
-        self.statusItem = nil
+    // MARK: - Click & Popover Lifecycle
+
+    @objc private func handleStatusButtonClick(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        let isContextClick = event?.type == .rightMouseUp
+            || (event?.modifierFlags.contains(.control) ?? false)
+
+        if isContextClick {
+            closePopover()
+            statusItem?.menu = menu
+            sender.performClick(nil)
+            return
+        }
+
+        togglePopover(from: sender)
     }
+
+    private func togglePopover(from button: NSStatusBarButton) {
+        if popover?.isShown == true {
+            closePopover()
+            return
+        }
+
+        let popoverView = StatusMenuPopoverView(
+            appState: appState,
+            onToggleIsland: { [weak self] in
+                self?.performToggleIslandEnabled()
+            },
+            onToggleDisplay: { [weak self] displayID in
+                self?.performToggleDisplay(id: displayID)
+            },
+            onOpenSettings: { [weak self] page in
+                self?.closePopover()
+                SettingsWindowController.shared.show(page: page)
+            },
+            onCheckForUpdates: { [weak self] in
+                self?.closePopover()
+                self?.performCheckForUpdates()
+            },
+            onQuit: { [weak self] in
+                self?.closePopover()
+                NSApp.terminate(nil)
+            }
+        )
+
+        let hostingController = NSHostingController(rootView: popoverView)
+        let fittingSize = hostingController.sizeThatFits(in: NSSize(width: 280, height: 600))
+        hostingController.preferredContentSize = NSSize(width: 280, height: fittingSize.height)
+
+        let newPopover = NSPopover()
+        newPopover.behavior = .transient
+        newPopover.animates = true
+        newPopover.delegate = self
+        newPopover.contentViewController = hostingController
+        popover = newPopover
+
+        newPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        newPopover.contentViewController?.view.window?.makeKey()
+        installEventMonitors()
+    }
+
+    func closePopover() {
+        removeEventMonitors()
+        if popover?.isShown == true {
+            popover?.performClose(nil)
+        }
+        popover?.contentViewController = nil
+        popover = nil
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        removeEventMonitors()
+        popover?.contentViewController = nil
+        popover = nil
+    }
+
+    private func installEventMonitors() {
+        removeEventMonitors()
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.closePopover()
+            }
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.popover?.isShown == true else { return event }
+            if event.keyCode == 53 { // Escape
+                self.closePopover()
+                return nil
+            }
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .command {
+                if event.charactersIgnoringModifiers == "," {
+                    self.closePopover()
+                    SettingsWindowController.shared.show()
+                    return nil
+                }
+                if event.charactersIgnoringModifiers?.lowercased() == "q" {
+                    self.closePopover()
+                    NSApp.terminate(nil)
+                    return nil
+                }
+            }
+            return event
+        }
+    }
+
+    private func removeEventMonitors() {
+        if let globalClickMonitor {
+            NSEvent.removeMonitor(globalClickMonitor)
+            self.globalClickMonitor = nil
+        }
+        if let localKeyMonitor {
+            NSEvent.removeMonitor(localKeyMonitor)
+            self.localKeyMonitor = nil
+        }
+    }
+
+    // MARK: - Native Context Menu
 
     private func makeMenu() -> NSMenu {
         let menu = NSMenu()
         menu.delegate = self
+
+        let headerItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        headerItem.isEnabled = false
+        menu.addItem(headerItem)
+        statusHeaderItem = headerItem
+
+        menu.addItem(.separator())
 
         let toggleItem = NSMenuItem(
             title: L10n.shared["island_enabled"],
@@ -110,40 +230,163 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             keyEquivalent: ""
         )
         toggleItem.target = self
-        toggleItem.state = isIslandEffectivelyActive(displays: displaysProvider()) ? .on : .off
         menu.addItem(toggleItem)
         toggleIslandItem = toggleItem
+
+        let displaysItem = NSMenuItem(
+            title: L10n.shared["displays_section"],
+            action: nil,
+            keyEquivalent: ""
+        )
+        displaysItem.image = NSImage(systemSymbolName: "display.2", accessibilityDescription: nil)
+        displaysItem.submenu = NSMenu()
+        menu.addItem(displaysItem)
+        displaysMenuItem = displaysItem
+
+        let appearanceItem = NSMenuItem(
+            title: L10n.shared["appearance"],
+            action: nil,
+            keyEquivalent: ""
+        )
+        appearanceItem.image = NSImage(systemSymbolName: "paintbrush", accessibilityDescription: nil)
+        appearanceItem.submenu = NSMenu()
+        menu.addItem(appearanceItem)
+        appearanceMenuItem = appearanceItem
+
+        let soundMenuItem = NSMenuItem(
+            title: L10n.shared["sound"],
+            action: #selector(toggleSoundEnabled),
+            keyEquivalent: ""
+        )
+        soundMenuItem.target = self
+        menu.addItem(soundMenuItem)
+        soundItem = soundMenuItem
 
         menu.addItem(.separator())
 
         let settingsItem = NSMenuItem(
             title: L10n.shared["settings_ellipsis"],
             action: #selector(openSettings),
-            keyEquivalent: ""
+            keyEquivalent: ","
         )
         settingsItem.target = self
+        settingsItem.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
         menu.addItem(settingsItem)
         self.settingsItem = settingsItem
+
+        let updatesItem = NSMenuItem(
+            title: L10n.shared["check_for_updates"],
+            action: #selector(checkForUpdates),
+            keyEquivalent: ""
+        )
+        updatesItem.target = self
+        updatesItem.image = NSImage(systemSymbolName: "arrow.triangle.2.circlepath", accessibilityDescription: nil)
+        menu.addItem(updatesItem)
+        checkUpdatesItem = updatesItem
 
         menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
             title: L10n.shared["quit"],
             action: #selector(quitApp),
-            keyEquivalent: ""
+            keyEquivalent: "q"
         )
         quitItem.target = self
+        quitItem.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quitItem)
         self.quitItem = quitItem
 
+        menuNeedsUpdate(menu)
         return menu
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        let displays = displaysProvider()
+        let configs = SettingsManager.shared.displayConfigurations(for: displays)
+        let active = isIslandEffectivelyActive(displays: displays)
+
+        statusHeaderItem?.title = statusHeaderText(displays: displays)
+
         toggleIslandItem?.title = L10n.shared["island_enabled"]
-        toggleIslandItem?.state = isIslandEffectivelyActive(displays: displaysProvider()) ? .on : .off
+        toggleIslandItem?.state = active ? .on : .off
+        toggleIslandItem?.image = NSImage(
+            systemSymbolName: active ? "macwindow" : "eye.slash",
+            accessibilityDescription: nil
+        )
+
+        displaysMenuItem?.title = L10n.shared["displays_section"]
+        displaysMenuItem?.isHidden = displays.count <= 1
+        if let displaysSubmenu = displaysMenuItem?.submenu {
+            displaysSubmenu.removeAllItems()
+            for display in displays {
+                let config = configs[display.id]
+                    ?? DisplayDescriptor.defaultConfiguration(hasNotch: display.hasNotch, enabled: false)
+                let modeLabel = config.displayMode == .notch
+                    ? L10n.shared["display_mode_notch"]
+                    : L10n.shared["display_mode_dynamic_island"]
+                let item = NSMenuItem(
+                    title: "\(display.name) · \(modeLabel)",
+                    action: #selector(toggleDisplayEnabled(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = self
+                item.representedObject = display.id
+                item.state = config.enabled ? .on : .off
+                displaysSubmenu.addItem(item)
+            }
+        }
+
+        let currentThemeRaw = UserDefaults.standard.string(forKey: SettingsKey.islandUITheme)
+            ?? SettingsDefaults.islandUITheme
+        let currentTheme = IslandUITheme(rawValue: currentThemeRaw) ?? .pixel
+        appearanceMenuItem?.title = L10n.shared["appearance"]
+        if let appearanceSubmenu = appearanceMenuItem?.submenu {
+            appearanceSubmenu.removeAllItems()
+            for theme in [IslandUITheme.modern, IslandUITheme.pixel] {
+                let item = NSMenuItem(
+                    title: theme.title,
+                    action: #selector(selectUITheme(_:)),
+                    keyEquivalent: ""
+                )
+                item.target = self
+                item.representedObject = theme.rawValue
+                item.state = (theme == currentTheme) ? .on : .off
+                appearanceSubmenu.addItem(item)
+            }
+        }
+
+        let isSoundOn = UserDefaults.standard.bool(forKey: SettingsKey.soundEnabled)
+        soundItem?.title = L10n.shared["sound"]
+        soundItem?.state = isSoundOn ? .on : .off
+        soundItem?.image = NSImage(
+            systemSymbolName: isSoundOn ? "speaker.wave.2" : "speaker.slash",
+            accessibilityDescription: nil
+        )
+
         settingsItem?.title = L10n.shared["settings_ellipsis"]
+        checkUpdatesItem?.title = L10n.shared["check_for_updates"]
         quitItem?.title = L10n.shared["quit"]
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        statusItem?.menu = nil
+    }
+
+    // MARK: - Actions & Testable Helpers
+
+    func statusHeaderText(displays: [DisplayDescriptor]) -> String {
+        let configs = SettingsManager.shared.displayConfigurations(for: displays)
+        let summary = DisplaySettingsSummaryFormatter.summary(
+            islandEnabled: SettingsManager.shared.islandEnabled,
+            displays: displays,
+            configs: configs,
+            l10n: L10n.shared
+        )
+        var text = "Morrow v\(AppVersion.current) · \(summary)"
+        if let count = appState?.sessions.count, count > 0 {
+            text += " · \(count) \(L10n.shared["n_sessions"])"
+        }
+        return text
     }
 
     @objc func toggleIslandEnabled() {
@@ -161,9 +404,68 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
     }
 
+    @objc private func toggleDisplayEnabled(_ sender: NSMenuItem) {
+        guard let displayID = sender.representedObject as? String else { return }
+        Task { @MainActor in
+            self.performToggleDisplay(id: displayID)
+        }
+    }
+
+    func performToggleDisplay(id displayID: String) {
+        let displays = displaysProvider()
+        guard let display = displays.first(where: { $0.id == displayID }) else { return }
+        var configs = SettingsManager.shared.displayConfigurations(for: displays)
+        var target = configs[displayID]
+            ?? DisplayDescriptor.defaultConfiguration(hasNotch: display.hasNotch, enabled: false)
+        target.enabled.toggle()
+        if target.enabled && !SettingsManager.shared.islandEnabled {
+            SettingsManager.shared.islandEnabled = true
+        }
+        configs[displayID] = target
+        SettingsManager.shared.setDisplayConfiguration(target, for: displayID, displays: displays)
+    }
+
+    @objc private func selectUITheme(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let theme = IslandUITheme(rawValue: raw) else { return }
+        Task { @MainActor in
+            self.performSelectUITheme(theme)
+        }
+    }
+
+    func performSelectUITheme(_ theme: IslandUITheme) {
+        UserDefaults.standard.set(theme.rawValue, forKey: SettingsKey.islandUITheme)
+    }
+
+    @objc private func toggleSoundEnabled() {
+        Task { @MainActor in
+            self.performToggleSoundEnabled()
+        }
+    }
+
+    func performToggleSoundEnabled() {
+        let current = UserDefaults.standard.bool(forKey: SettingsKey.soundEnabled)
+        UserDefaults.standard.set(!current, forKey: SettingsKey.soundEnabled)
+    }
+
     @objc private func openSettings() {
         Task { @MainActor in
             SettingsWindowController.shared.show()
+        }
+    }
+
+    @objc private func checkForUpdates() {
+        Task { @MainActor in
+            self.performCheckForUpdates()
+        }
+    }
+
+    func performCheckForUpdates() {
+        let updater = UpdateChecker.shared
+        if updater.isHomebrewInstall || updater.readOnlyInstallReason != nil || !updater.updater.canCheckForUpdates {
+            SettingsWindowController.shared.show(page: .about)
+        } else {
+            updater.checkForUpdates()
         }
     }
 
