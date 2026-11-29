@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 class SettingsWindowController {
     static let shared = SettingsWindowController()
+    static let selectPageNotification = Notification.Name("MorrowSelectSettingsPage")
     private var window: NSWindow?
     weak var appState: AppState?
 
@@ -16,13 +17,16 @@ class SettingsWindowController {
         }
     }
 
-    func show() {
+    func show(page: SettingsPage? = nil) {
         // Switch to regular activation policy so the window can receive focus
         NSApp.setActivationPolicy(.regular)
         // Use the actual bundle app icon so Dock matches the packaged asset catalog icon.
         NSApp.applicationIconImage = Self.bundleAppIcon()
 
         if let window = window {
+            if let page {
+                NotificationCenter.default.post(name: Self.selectPageNotification, object: page)
+            }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -30,7 +34,11 @@ class SettingsWindowController {
 
         let screen = NSScreen.main ?? NSScreen.screens.first
         let screenSize = screen?.frame.size ?? NSSize(width: 1440, height: 900)
-        let window = Self.makeWindow(appState: appState, screenSize: screenSize)
+        let window = Self.makeWindow(
+            appState: appState,
+            screenSize: screenSize,
+            initialPage: page ?? .general
+        )
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -53,8 +61,12 @@ class SettingsWindowController {
         self.window = window
     }
 
-    static func makeWindow(appState: AppState?, screenSize: NSSize) -> NSWindow {
-        let settingsView = SettingsView(appState: appState)
+    static func makeWindow(
+        appState: AppState?,
+        screenSize: NSSize,
+        initialPage: SettingsPage = .general
+    ) -> NSWindow {
+        let settingsView = SettingsView(appState: appState, initialPage: initialPage)
         let hostingView = NSHostingView(rootView: settingsView)
 
         let winW = min(660, screenSize.width * 0.5)

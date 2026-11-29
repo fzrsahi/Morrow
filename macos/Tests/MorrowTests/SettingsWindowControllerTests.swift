@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Morrow
 
@@ -49,6 +50,45 @@ final class SettingsWindowControllerTests: XCTestCase {
             separatorLayers.isEmpty,
             "Unexpected horizontal titlebar separator layers: \(separatorLayers)"
         )
+    }
+
+    func testShowPageDeepLinksExistingWindow() {
+        let controller = SettingsWindowController()
+        controller.show()
+        defer {
+            // The window is private; read it back only to close what this test opened.
+            let mirror = Mirror(reflecting: controller)
+            (mirror.children.first { $0.label == "window" }?.value as? NSWindow)?.close()
+        }
+
+        let pageDidChange = expectation(
+            forNotification: SettingsWindowController.selectPageNotification,
+            object: nil
+        ) { note in
+            (note.object as? SettingsPage) == .about
+        }
+        controller.show(page: .about)
+        wait(for: [pageDidChange], timeout: 1)
+    }
+
+    func testMakeWindowOpensOnRequestedPage() throws {
+        let window = SettingsWindowController.makeWindow(
+            appState: nil,
+            screenSize: NSSize(width: 1440, height: 900),
+            initialPage: .about
+        )
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+
+        let hostingView = try XCTUnwrap(window.contentView as? NSHostingView<SettingsView>)
+        // SettingsView holds the page in @State; read its backing State directly.
+        let selectedPage = Mirror(reflecting: hostingView.rootView)
+            .children
+            .first { $0.label == "_selectedPage" }?
+            .value as? State<SettingsPage>
+        XCTAssertEqual(selectedPage?.wrappedValue, .about)
     }
 
     private static func titlebarSeparatorLayers(in rootView: NSView, rootLayer: CALayer) -> [CGRect] {
