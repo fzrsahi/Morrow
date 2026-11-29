@@ -40,6 +40,24 @@ final class IdleMascotTests: XCTestCase {
             IdleMascotSource.resolved(agentsEnabled: true, defaultSource: "  "),
             SettingsDefaults.defaultSource
         )
+        XCTAssertEqual(SettingsDefaults.defaultSource, IdleMascotSource.morrow)
+    }
+
+    func testIdleSessionsShowTomoByDefaultWhenNoAgentIsWorking() {
+        let state = AppState()
+        var session = SessionSnapshot()
+        session.source = "gemini"
+        session.status = .idle
+        session.lastActivity = Date()
+        state.sessions["s1"] = session
+        state.activeSessionId = "s1"
+        state.refreshDerivedState()
+
+        XCTAssertEqual(state.status, .idle)
+        XCTAssertEqual(
+            IdleMascotSource.resolved(agentsEnabled: true, defaultSource: SettingsDefaults.defaultSource),
+            IdleMascotSource.morrow
+        )
     }
 
     func testMorrowMascotDrawsVisiblePixels() throws {
