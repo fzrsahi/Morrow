@@ -5,17 +5,23 @@ import MorrowCore
 
 private let log = Logger(subsystem: "com.morrow", category: "AppState")
 
-/// FSEventStream context target. Callbacks hold an unretained pointer to this
-/// box (not the coordinator), and reach the owner only through `weak`, so
-/// queued main-queue deliveries stay safe if the coordinator tears down off
-/// the main actor.
-private final class ProjectsWatcherBox: @unchecked Sendable {
+/// FSEventStream context target. `FSEventStreamContext` retains/releases this
+/// box across the stream's lifetime, callbacks run on `queue`, and the owner
+/// is reached only through `weak` on `@MainActor`, so queued deliveries stay
+/// safe if the coordinator tears down off the main actor.
+internal final class ProjectsWatcherBox: @unchecked Sendable {
     weak var coordinator: SessionDiscoveryCoordinator?
     private let lock = NSLock()
     private var cancelled = false
     /// The queue the FSEvents callback runs on. Reading the event paths (and
     /// deciding they are uninteresting) happens here, not on the main thread.
     let queue = DispatchQueue(label: "com.morrow.discovery.fsevents", qos: .utility)
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
 
     func cancel() {
         lock.lock()
@@ -27,14 +33,12 @@ private final class ProjectsWatcherBox: @unchecked Sendable {
     /// coordinator (a `@MainActor` weak reference) off the main thread would be
     /// a data race — and a batch worth scanning hops to the main actor.
     func handleChange(paths: [String]) {
-        lock.lock()
-        let isCancelled = cancelled
-        lock.unlock()
         guard !isCancelled else { return }
         let tailed = SessionDiscovery.tailedTranscriptPathsSnapshot()
         guard DiscoveryScanPolicy.hasInterestingEvent(paths: paths, tailedPaths: tailed) else { return }
         Task { @MainActor [weak self] in
-            self?.coordinator?.handleInterestingProjectsDirChange()
+            guard let self, !self.isCancelled else { return }
+            self.coordinator?.handleInterestingProjectsDirChange()
         }
     }
 }
@@ -94,14 +98,14 @@ final class SessionDiscoveryCoordinator {
     // Torn down from `deinit`, which may run off the main actor (AppState is
     // released there by async XCTest ARC). Only mutated on the main actor.
     nonisolated(unsafe) private var fsEventStream: FSEventStreamRef?
-    nonisolated(unsafe) private var projectsWatcherBox: ProjectsWatcherBox?
+    nonisolated(unsafe) internal private(set) var projectsWatcherBox: ProjectsWatcherBox?
     nonisolated(unsafe) private var scanTask: Task<Void, Never>?
     private var pendingRescan = false
     nonisolated(unsafe) private var codexDesktopScanTask: Task<Void, Never>?
     private var lastCodexDesktopPollAt: Date?
     /// Leading + trailing scan throttle (see `DiscoveryScanThrottle`).
     private var scanThrottle = DiscoveryScanThrottle()
-    private var trailingScanTask: Task<Void, Never>?
+    nonisolated(unsafe) private var trailingScanTask: Task<Void, Never>?
     /// Bumped by `stop()`: a scan from before it lands dropped, and leaves
     /// alone the handle of a scan started since.
     private var generation = 0
@@ -114,11 +118,13 @@ final class SessionDiscoveryCoordinator {
     }
 
     deinit {
-        // Must not use MainActor.assumeIsolated: this may run off the main
-        // actor. Weak-boxed FSEvents + main-synced teardown keep it crash-free.
-        tearDownProjectsWatcher()
+        // Must not use MainActor.assumeIsolated or capture `self` in a closure:
+        // `deinit` may run off the main actor while `self`'s refcount is already
+        // zero (capturing strong `self` resurrects and double-deallocates).
+        Self.tearDownProjectsWatcher(stream: fsEventStream, box: projectsWatcherBox)
         scanTask?.cancel()
         codexDesktopScanTask?.cancel()
+        trailingScanTask?.cancel()
     }
 
     /// Start discovering: the initial scan, then the watcher. Discovery runs
@@ -233,11 +239,23 @@ final class SessionDiscoveryCoordinator {
         let box = ProjectsWatcherBox()
         box.coordinator = self
 
-        var context = FSEventStreamContext()
-        // Unretained box is owned by `projectsWatcherBox` until
-        // `tearDownProjectsWatcher()`; the weak back-pointer keeps callbacks
-        // safe across an off-main deinit.
-        context.info = Unmanaged.passUnretained(box).toOpaque()
+        // `FSEventStreamContext` retains/releases `box` for the stream's
+        // lifetime; `box.coordinator` is `weak`, keeping callbacks safe across
+        // an off-main deinit.
+        var context = FSEventStreamContext(
+            version: 0,
+            info: Unmanaged.passUnretained(box).toOpaque(),
+            retain: { info in
+                guard let info else { return nil }
+                _ = Unmanaged<ProjectsWatcherBox>.fromOpaque(info).retain()
+                return info
+            },
+            release: { info in
+                guard let info else { return }
+                Unmanaged<ProjectsWatcherBox>.fromOpaque(info).release()
+            },
+            copyDescription: nil
+        )
 
         let stream = FSEventStreamCreate(
             nil,
@@ -322,34 +340,35 @@ final class SessionDiscoveryCoordinator {
         }
     }
 
-    /// Stops the FSEvents watcher on the main queue so Stop/Invalidate cannot
-    /// race a queued callback. Safe to call from `deinit` (any thread).
-    nonisolated private func tearDownProjectsWatcher() {
-        let run = { [self] in tearDownProjectsWatcherAssumingMain() }
-        if Thread.isMainThread {
-            run()
-        } else {
-            DispatchQueue.main.sync(execute: run)
-        }
+    /// Detaches and tears down the active FSEvents watcher on the main actor.
+    private func tearDownProjectsWatcher() {
+        let stream = fsEventStream
+        let box = projectsWatcherBox
+        fsEventStream = nil
+        projectsWatcherBox = nil
+        Self.tearDownProjectsWatcher(stream: stream, box: box)
     }
 
-    /// FSEvents teardown; caller must already be on the main queue.
-    nonisolated private func tearDownProjectsWatcherAssumingMain() {
-        // Flip cancel before stopping so any already-queued callback no-ops
-        // instead of touching a dying coordinator / freed box.
-        projectsWatcherBox?.cancel()
-        if let stream = fsEventStream {
+    /// Stops and invalidates the FSEventStream and keeps `box` alive until any
+    /// callbacks already queued on `box.queue` drain. Touches neither `self`
+    /// nor `DispatchQueue.main`, so it is safe from `deinit` on any thread.
+    private nonisolated static func tearDownProjectsWatcher(
+        stream: FSEventStreamRef?,
+        box: ProjectsWatcherBox?
+    ) {
+        // Flip cancel before stopping so any callback already executing or
+        // queued on `box.queue` no-ops immediately.
+        box?.cancel()
+        if let stream {
             FSEventStreamStop(stream)
             FSEventStreamInvalidate(stream)
             FSEventStreamRelease(stream)
-            fsEventStream = nil
         }
-        let box = projectsWatcherBox
-        projectsWatcherBox = nil
-        // Keep the box alive until after previously queued main-queue
-        // callbacks drain (Invalidate does not flush them).
+        // Invalidate cancels the dispatch source asynchronously and does not
+        // flush callbacks already queued on `box.queue`. Keep `box` alive on
+        // `box.queue` until those queued blocks have drained.
         if let box {
-            DispatchQueue.main.async { _ = box }
+            box.queue.async { _ = box }
         }
     }
 }

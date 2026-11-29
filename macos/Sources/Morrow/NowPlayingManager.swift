@@ -269,16 +269,25 @@ final class NowPlayingManager: ObservableObject {
         armProbeTimer()
     }
 
+    @discardableResult
+    nonisolated static func determineAutomationPermission(
+        forBundleIdentifier bundleIdentifier: String,
+        determine: (UnsafePointer<AEAddressDesc>) -> OSStatus = { target in
+            AEDeterminePermissionToAutomateTarget(target, typeWildCard, typeWildCard, true)
+        }
+    ) -> OSStatus? {
+        let desc = NSAppleEventDescriptor(bundleIdentifier: bundleIdentifier)
+        return withExtendedLifetime(desc) {
+            guard let aeDescPtr = desc.aeDesc else { return nil }
+            return determine(aeDescPtr)
+        }
+    }
+
     nonisolated func requestAutomationPermissionIfNeeded() {
         guard !RuntimeEnvironment.isRunningTests else { return }
         let targets = ["com.spotify.client", "com.apple.Music"]
         for target in targets {
-            let desc = NSAppleEventDescriptor(bundleIdentifier: target)
-            if let aeDescPtr = desc.aeDesc {
-                var addressDesc = aeDescPtr.pointee
-                _ = AEDeterminePermissionToAutomateTarget(&addressDesc, typeWildCard, typeWildCard, true)
-                AEDisposeDesc(&addressDesc)
-            }
+            _ = Self.determineAutomationPermission(forBundleIdentifier: target)
         }
     }
 

@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 class SettingsWindowController {
     static let shared = SettingsWindowController()
+    static let selectPageNotification = Notification.Name("MorrowSelectSettingsPage")
     private var window: NSWindow?
     weak var appState: AppState?
 
@@ -16,41 +17,28 @@ class SettingsWindowController {
         }
     }
 
-    func show() {
+    func show(page: SettingsPage? = nil) {
         // Switch to regular activation policy so the window can receive focus
         NSApp.setActivationPolicy(.regular)
         // Use the theme-appropriate app icon so Dock & ⌘Tab match the user's UI theme.
         NSApp.applicationIconImage = Self.appIcon(for: StatusItemController.currentTheme())
 
         if let window = window {
+            if let page {
+                NotificationCenter.default.post(name: Self.selectPageNotification, object: page)
+            }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
-        let settingsView = SettingsView(appState: appState)
-        let hostingView = NSHostingView(rootView: settingsView)
-
         let screen = NSScreen.main ?? NSScreen.screens.first
-        let screenW = screen?.frame.width ?? 1440
-        let screenH = screen?.frame.height ?? 900
-        let winW = min(660, screenW * 0.5)
-        let winH = min(540, screenH * 0.6)
-
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: winW, height: winH),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered,
-            defer: false
+        let screenSize = screen?.frame.size ?? NSSize(width: 1440, height: 900)
+        let window = Self.makeWindow(
+            appState: appState,
+            screenSize: screenSize,
+            initialPage: page ?? .general
         )
-        window.titleVisibility = .visible
-        window.title = L10n.shared["settings_title"]
-        window.backgroundColor = .windowBackgroundColor
-        window.contentView = hostingView
-        window.contentMinSize = NSSize(width: min(560, screenW * 0.4), height: min(420, screenH * 0.4))
-        window.toolbar = nil
-        window.center()
-        window.isReleasedWhenClosed = false
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -71,6 +59,38 @@ class SettingsWindowController {
         }
 
         self.window = window
+    }
+
+    static func makeWindow(
+        appState: AppState?,
+        screenSize: NSSize,
+        initialPage: SettingsPage = .general
+    ) -> NSWindow {
+        let settingsView = SettingsView(appState: appState, initialPage: initialPage)
+        let hostingView = NSHostingView(rootView: settingsView)
+
+        let winW = min(660, screenSize.width * 0.5)
+        let winH = min(540, screenSize.height * 0.6)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: winW, height: winH),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.titleVisibility = .visible
+        window.title = L10n.shared["settings_title"]
+        window.toolbarStyle = .unified
+        window.titlebarSeparatorStyle = .none
+        window.backgroundColor = .windowBackgroundColor
+        window.contentView = hostingView
+        window.contentMinSize = NSSize(
+            width: min(560, screenSize.width * 0.4),
+            height: min(420, screenSize.height * 0.4)
+        )
+        window.center()
+        window.isReleasedWhenClosed = false
+        return window
     }
 
     static func bundleAppIcon() -> NSImage {

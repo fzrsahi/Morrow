@@ -56,6 +56,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Pre-set app icon so Dock/menu bar match the user's selected UI theme.
         NSApp.applicationIconImage = SettingsWindowController.appIcon(for: StatusItemController.currentTheme())
         SettingsWindowController.shared.appState = appState
+        StatusItemController.shared.appState = appState
         StatusItemController.shared.startObserving()
         // Start HookServer BEFORE installing hooks into CLI configs.
         // If we write settings.json first, Claude Code picks up the new hooks
