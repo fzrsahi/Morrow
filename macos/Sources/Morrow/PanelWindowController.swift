@@ -342,11 +342,30 @@ class PanelWindowController: NSObject, NSWindowDelegate {
         for id in Array(slots.keys) {
             tearDownSlot(displayID: id)
         }
+        for (_, panel) in exitingPanels {
+            panel.contentView = nil
+            panel.orderOut(nil)
+            panel.close()
+        }
+        exitingPanels.removeAll()
     }
 
     private var slots: [String: PanelSlot] = [:]
+    private var exitingPanels: [String: NSPanel] = [:]
     private var hoveredDisplayIDs: Set<String> = []
     private let appState: AppState
+
+    nonisolated static func verticalSlideOffset(
+        displayMode: IslandDisplayMode,
+        topOffset: Double,
+        physicalNotchHeight: CGFloat
+    ) -> CGFloat {
+        let baseHeight = max(44, physicalNotchHeight + 12)
+        if displayMode == .dynamicIsland {
+            return baseHeight + CGFloat(topOffset) + 12
+        }
+        return baseHeight
+    }
 
     nonisolated static func screenHopFrames(
         oldFrame: NSRect,
@@ -622,7 +641,11 @@ class PanelWindowController: NSObject, NSWindowDelegate {
         appState.followUps.pointerOverIsland = !hoveredDisplayIDs.isEmpty
     }
 
-    private func tearDownSlot(displayID: String) {
+    private func tearDownSlot(
+        displayID: String,
+        animated: Bool = false,
+        entriesByID: [String: ScreenEntry]? = nil
+    ) {
         guard let slot = slots.removeValue(forKey: displayID) else { return }
         hoveredDisplayIDs.remove(displayID)
         appState.followUps.pointerOverIsland = !hoveredDisplayIDs.isEmpty
@@ -633,13 +656,48 @@ class PanelWindowController: NSObject, NSWindowDelegate {
             isDraggingPanel = false
         }
         slot.hostingView.onScroll = nil
-        slot.panel.contentView = nil
         slot.panel.delegate = nil
-        slot.panel.orderOut(nil)
-        slot.panel.close()
+
+        if let priorExiting = exitingPanels.removeValue(forKey: displayID) {
+            priorExiting.contentView = nil
+            priorExiting.orderOut(nil)
+            priorExiting.close()
+        }
+
+        guard animated && slot.panel.isVisible else {
+            slot.panel.contentView = nil
+            slot.panel.orderOut(nil)
+            slot.panel.close()
+            return
+        }
+
+        let notchH = entriesByID?[displayID].map { physicalNotchHeight(for: $0) } ?? 32
+        let offset = Self.verticalSlideOffset(
+            displayMode: slot.configuration.displayMode,
+            topOffset: slot.configuration.dynamicIslandTopOffset,
+            physicalNotchHeight: notchH
+        )
+        let panel = slot.panel
+        exitingPanels[displayID] = panel
+        let exitFrame = panel.frame.offsetBy(dx: 0, dy: offset)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.20
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.4, 0.0, 1.0, 1.0)
+            panel.animator().setFrame(exitFrame, display: true)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            Task { @MainActor in
+                if self?.exitingPanels[displayID] === panel {
+                    self?.exitingPanels.removeValue(forKey: displayID)
+                }
+                panel.contentView = nil
+                panel.orderOut(nil)
+                panel.close()
+            }
+        })
     }
 
-    private func syncPanels(forceRebuild: Bool = false) {
+    private func syncPanels(forceRebuild: Bool = false, animated: Bool = false) {
         let entries = screenEntriesProvider()
         let displays = entries.map(\.descriptor)
         let entriesByID = Dictionary(uniqueKeysWithValues: entries.map { ($0.descriptor.id, $0) })
@@ -654,9 +712,10 @@ class PanelWindowController: NSObject, NSWindowDelegate {
         let activeSet = Set(plan.activeDisplayIDs)
 
         for existingID in Array(slots.keys) where !activeSet.contains(existingID) {
-            tearDownSlot(displayID: existingID)
+            tearDownSlot(displayID: existingID, animated: animated, entriesByID: entriesByID)
         }
 
+        var newlyCreatedIDs: Set<String> = []
         for displayID in plan.activeDisplayIDs {
             guard let entry = entriesByID[displayID],
                   let config = configs[displayID] else { continue }
@@ -687,6 +746,11 @@ class PanelWindowController: NSObject, NSWindowDelegate {
                     )
                 }
             } else {
+                if let priorExiting = exitingPanels.removeValue(forKey: displayID) {
+                    priorExiting.contentView = nil
+                    priorExiting.orderOut(nil)
+                    priorExiting.close()
+                }
                 let hostingView = makeHostingView(
                     for: entry,
                     displayID: displayID,
@@ -703,12 +767,42 @@ class PanelWindowController: NSObject, NSWindowDelegate {
                     configuration: config,
                     isPrimaryCoordinator: isCoordinator
                 )
+                newlyCreatedIDs.insert(displayID)
             }
         }
 
         refreshFullscreenStates(updateViews: true, entriesByID: entriesByID)
-        updateAllPositions(entriesByID: entriesByID)
-        updateVisibility()
+        updateAllPositions(entriesByID: entriesByID, skipping: animated ? newlyCreatedIDs : [])
+
+        if animated && !newlyCreatedIDs.isEmpty {
+            var entranceTargets: [(slot: PanelSlot, targetFrame: NSRect)] = []
+            for displayID in newlyCreatedIDs {
+                guard let slot = slots[displayID], let entry = entriesByID[displayID] else { continue }
+                let targetFrame = panelFrame(for: entry, configuration: slot.configuration, isFullscreen: slot.isFullscreen)
+                let offset = Self.verticalSlideOffset(
+                    displayMode: slot.configuration.displayMode,
+                    topOffset: slot.configuration.dynamicIslandTopOffset,
+                    physicalNotchHeight: physicalNotchHeight(for: entry)
+                )
+                slot.panel.setFrame(targetFrame.offsetBy(dx: 0, dy: offset), display: false)
+                slot.panel.alphaValue = 0
+                entranceTargets.append((slot: slot, targetFrame: targetFrame))
+            }
+
+            updateVisibility()
+
+            for item in entranceTargets where item.slot.panel.isVisible {
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0.24
+                    context.timingFunction = CAMediaTimingFunction(controlPoints: 0.22, 1.0, 0.36, 1.0)
+                    item.slot.panel.animator().setFrame(item.targetFrame, display: true)
+                    item.slot.panel.animator().alphaValue = 1
+                }
+            }
+        } else {
+            updateVisibility()
+        }
+
         syncFullscreenPoller()
     }
 
@@ -740,7 +834,9 @@ class PanelWindowController: NSObject, NSWindowDelegate {
                     || heightChanged
 
                 if slotStructureChanged {
-                    self.syncPanels(forceRebuild: heightChanged)
+                    let animateSlotTransition = !heightChanged
+                        && (next.islandEnabled != prev.islandEnabled || next.displayConfigsRaw != prev.displayConfigsRaw)
+                    self.syncPanels(forceRebuild: heightChanged, animated: animateSlotTransition)
                     return
                 }
 
@@ -764,9 +860,9 @@ class PanelWindowController: NSObject, NSWindowDelegate {
         Dictionary(uniqueKeysWithValues: screenEntriesProvider().map { ($0.descriptor.id, $0) })
     }
 
-    private func updateAllPositions(entriesByID: [String: ScreenEntry]? = nil) {
+    private func updateAllPositions(entriesByID: [String: ScreenEntry]? = nil, skipping skippedIDs: Set<String> = []) {
         let lookup = entriesByID ?? currentScreenEntriesByID()
-        for (displayID, slot) in slots {
+        for (displayID, slot) in slots where !skippedIDs.contains(displayID) {
             guard let entry = lookup[displayID] else { continue }
             let target = panelFrame(for: entry, configuration: slot.configuration, isFullscreen: slot.isFullscreen)
             guard slot.panel.frame != target else { continue }

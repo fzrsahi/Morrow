@@ -13,7 +13,7 @@ This folder replaces the old implementation plans and progress boards. Those doc
 | [2026-11-25.md](2026-11-25.md) | Dead pointer_position references (#399): removed the last references to the `pointer_position` command that #374 had already deleted: the `a_definition_is_not_a_caller` guard test in `commands.rs` … |
 | [2026-11-26.md](2026-11-26.md) | Windows status duplicate and stale gate docs (#473): Removed the second Windows `claude:` print, its orphaned `let _ = site;` and the stale comment in `cli.rs`; corrected two stale claims in … |
 | [2026-11-27.md](2026-11-27.md) | Bridge binary symlink resolution during install (#479): `ConfigInstaller.installBridgeBinary` now prefers `Helpers/morrow-bridge` (and `execDir/morrow-bridge`), resolves symlinks via … |
-| [2026-11-29.md](2026-11-29.md) | Avoid double-free of `NSAppleEventDescriptor` `AEDesc` on startup (#494): `NowPlayingManager.requestAutomationPermissionIfNeeded()` now delegates to … |
+| [2026-11-29.md](2026-11-29.md) | SessionDiscoveryCoordinator watcher teardown and box lifetime (#496): Issue #496 removed `self` capture and `DispatchQueue.main.sync` from `SessionDiscoveryCoordinator.deinit` via a `nonisolated … |
 
 <!-- END GENERATED INDEX -->
 

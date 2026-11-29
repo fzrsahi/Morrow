@@ -143,6 +143,11 @@ struct SettingsView: View {
             }
         }
         .toolbar(removing: .sidebarToggle)
+        .onReceive(NotificationCenter.default.publisher(for: SettingsWindowController.selectPageNotification)) { note in
+            if let page = note.object as? SettingsPage {
+                selectedPage = page
+            }
+        }
     }
 }
 
