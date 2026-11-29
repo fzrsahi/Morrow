@@ -69,7 +69,9 @@ struct StatusMenuPopoverView: View {
     var body: some View {
         VStack(spacing: 10) {
             headerSection
+                .animation(.easeInOut(duration: 0.16), value: isIslandActive)
             islandToggleCard
+                .animation(.easeInOut(duration: 0.16), value: isIslandActive)
             quickControlsGrid
             actionListSection
         }
@@ -172,13 +174,14 @@ struct StatusMenuPopoverView: View {
                 .labelsHidden()
             }
 
-            if displays.count > 1 && isIslandActive {
+            if displays.count > 1 {
                 Divider().opacity(0.5)
 
                 VStack(spacing: 4) {
                     ForEach(displays) { display in
                         let config = configs[display.id]
                             ?? DisplayDescriptor.defaultConfiguration(hasNotch: display.hasNotch, enabled: false)
+                        let rowActive = isIslandActive && config.enabled
                         let modeLabel = config.displayMode == .notch
                             ? l10n["display_mode_notch"]
                             : l10n["display_mode_dynamic_island"]
@@ -187,13 +190,13 @@ struct StatusMenuPopoverView: View {
                             onToggleDisplay(display.id)
                         } label: {
                             HStack(spacing: 6) {
-                                Image(systemName: config.enabled ? "checkmark.circle.fill" : "circle")
+                                Image(systemName: rowActive ? "checkmark.circle.fill" : "circle")
                                     .font(.system(size: 12))
-                                    .foregroundStyle(config.enabled ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(rowActive ? Color.accentColor : Color.secondary)
 
                                 Text(display.name)
                                     .font(.system(size: 11.5))
-                                    .foregroundStyle(config.enabled ? .primary : .secondary)
+                                    .foregroundStyle(rowActive ? .primary : .secondary)
                                     .lineLimit(1)
 
                                 Spacer(minLength: 4)
@@ -210,6 +213,7 @@ struct StatusMenuPopoverView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .opacity(isIslandActive ? 1.0 : 0.48)
             }
         }
         .padding(.horizontal, 10)

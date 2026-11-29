@@ -192,6 +192,11 @@ final class StatusItemControllerTests: XCTestCase {
         )
         let height2 = StatusItemController.measurePopoverHeight(for: twoView)
         XCTAssertGreaterThan(height2, height1 + 30)
+
+        // Toggling islandEnabled OFF keeps the exact same height (no ON/OFF jump/flicker).
+        SettingsManager.shared.islandEnabled = false
+        let height2Hidden = StatusItemController.measurePopoverHeight(for: twoView)
+        XCTAssertEqual(height2Hidden, height2)
     }
 
     func testPopoverFrameAnchorsBelowButtonAndClampsToScreen() {

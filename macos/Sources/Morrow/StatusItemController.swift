@@ -136,7 +136,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             || (event?.modifierFlags.contains(.control) ?? false)
 
         if isContextClick {
-            closePopover()
+            closePopover(animated: false)
             statusItem?.menu = menu
             sender.performClick(nil)
             return
@@ -160,15 +160,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 self?.performToggleDisplay(id: displayID)
             },
             onOpenSettings: { [weak self] page in
-                self?.closePopover()
+                self?.closePopover(animated: false)
                 SettingsWindowController.shared.show(page: page)
             },
             onCheckForUpdates: { [weak self] in
-                self?.closePopover()
+                self?.closePopover(animated: false)
                 self?.performCheckForUpdates()
             },
             onQuit: { [weak self] in
-                self?.closePopover()
+                self?.closePopover(animated: false)
                 NSApp.terminate(nil)
             },
             onContentHeightChange: { [weak self] newHeight in
@@ -209,8 +209,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         )
         popoverAnchorTopY = frame.maxY
 
+        let startFrame = frame.offsetBy(dx: 0, dy: 6)
         let panel = StatusMenuPanel(
-            contentRect: frame,
+            contentRect: startFrame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -222,9 +223,17 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .ignoresCycle]
+        panel.alphaValue = 0
         popoverPanel = panel
         panel.contentView = visualEffectView
         panel.makeKeyAndOrderFront(nil)
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.16
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(frame, display: true)
+            panel.animator().alphaValue = 1
+        }
 
         installEventMonitors()
     }
@@ -233,17 +242,37 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         guard let panel = popoverPanel, rawHeight > 0 else { return }
         let height = ceil(rawHeight)
         guard abs(panel.frame.height - height) > 0.5 else { return }
-        panel.setFrame(
-            NSRect(x: panel.frame.minX, y: popoverAnchorTopY - height, width: Self.popoverWidth, height: height),
-            display: true
-        )
+        let targetFrame = NSRect(x: panel.frame.minX, y: popoverAnchorTopY - height, width: Self.popoverWidth, height: height)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().setFrame(targetFrame, display: true)
+        }
     }
 
-    func closePopover() {
+    func closePopover(animated: Bool = true) {
         removeEventMonitors()
-        popoverPanel?.orderOut(nil)
-        popoverPanel?.contentView = nil
+        guard let closingPanel = popoverPanel else { return }
         popoverPanel = nil
+
+        guard animated else {
+            closingPanel.orderOut(nil)
+            closingPanel.contentView = nil
+            return
+        }
+
+        let exitFrame = closingPanel.frame.offsetBy(dx: 0, dy: 5)
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.11
+            context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            closingPanel.animator().setFrame(exitFrame, display: true)
+            closingPanel.animator().alphaValue = 0
+        }, completionHandler: {
+            Task { @MainActor in
+                closingPanel.orderOut(nil)
+                closingPanel.contentView = nil
+            }
+        })
     }
 
     private func installEventMonitors() {
@@ -274,12 +303,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if flags == .command {
                 if event.charactersIgnoringModifiers == "," {
-                    self.closePopover()
+                    self.closePopover(animated: false)
                     SettingsWindowController.shared.show()
                     return nil
                 }
                 if event.charactersIgnoringModifiers?.lowercased() == "q" {
-                    self.closePopover()
+                    self.closePopover(animated: false)
                     NSApp.terminate(nil)
                     return nil
                 }
