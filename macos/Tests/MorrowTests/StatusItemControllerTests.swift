@@ -157,26 +157,46 @@ final class StatusItemControllerTests: XCTestCase {
     }
 
     func testStatusMenuPopoverViewHostsCleanly() {
-        for displays in [[macBook], [macBook, external27]] {
-            let view = StatusMenuPopoverView(
-                appState: nil,
-                displaysOverride: displays,
-                onToggleIsland: {},
-                onToggleDisplay: { _ in },
-                onOpenSettings: { _ in },
-                onCheckForUpdates: {},
-                onQuit: {}
-            )
-            let hosting = NSHostingView(rootView: view)
-            hosting.layoutSubtreeIfNeeded()
-            XCTAssertGreaterThan(hosting.fittingSize.width, 0)
-            XCTAssertGreaterThan(hosting.fittingSize.height, 0)
-        }
+        let singleDisplays = [macBook]
+        SettingsManager.shared.islandEnabled = true
+        SettingsManager.shared.setDisplayConfigurations([
+            "builtin": DisplayConfiguration(enabled: true, displayMode: .notch, dynamicIslandTopOffset: 10),
+        ], displays: singleDisplays)
+
+        let singleView = StatusMenuPopoverView(
+            appState: nil,
+            displaysOverride: singleDisplays,
+            onToggleIsland: {},
+            onToggleDisplay: { _ in },
+            onOpenSettings: { _ in },
+            onCheckForUpdates: {},
+            onQuit: {}
+        )
+        let height1 = StatusItemController.measurePopoverHeight(for: singleView)
+        XCTAssertGreaterThan(height1, 200)
+
+        let twoDisplays = [macBook, external27]
+        SettingsManager.shared.setDisplayConfigurations([
+            "builtin": DisplayConfiguration(enabled: true, displayMode: .notch, dynamicIslandTopOffset: 10),
+            "EXT-27": DisplayConfiguration(enabled: true, displayMode: .dynamicIsland, dynamicIslandTopOffset: 10),
+        ], displays: twoDisplays)
+
+        let twoView = StatusMenuPopoverView(
+            appState: nil,
+            displaysOverride: twoDisplays,
+            onToggleIsland: {},
+            onToggleDisplay: { _ in },
+            onOpenSettings: { _ in },
+            onCheckForUpdates: {},
+            onQuit: {}
+        )
+        let height2 = StatusItemController.measurePopoverHeight(for: twoView)
+        XCTAssertGreaterThan(height2, height1 + 30)
     }
 
     func testPopoverFrameAnchorsBelowButtonAndClampsToScreen() {
         let visibleFrame = NSRect(x: 0, y: 0, width: 1440, height: 875)
-        let panelSize = NSSize(width: 280, height: 250)
+        let panelSize = NSSize(width: StatusItemController.popoverWidth, height: 250)
 
         // Centered button
         let centeredButton = NSRect(x: 700, y: 876, width: 30, height: 24)

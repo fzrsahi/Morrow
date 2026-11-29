@@ -74,7 +74,7 @@ struct StatusMenuPopoverView: View {
             actionListSection
         }
         .padding(12)
-        .frame(width: 280)
+        .frame(width: StatusItemController.popoverWidth)
         .fixedSize(horizontal: false, vertical: true)
         .background(
             GeometryReader { proxy in

@@ -101,6 +101,15 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     // MARK: - Click & Popover Lifecycle
 
+    static let popoverWidth: CGFloat = 296
+
+    static func measurePopoverHeight(for view: StatusMenuPopoverView) -> CGFloat {
+        let hostingView = NSHostingView(rootView: view)
+        hostingView.sizingOptions = [.intrinsicContentSize]
+        hostingView.layoutSubtreeIfNeeded()
+        return ceil(hostingView.fittingSize.height)
+    }
+
     static func popoverFrame(
         buttonRect: NSRect,
         panelSize: NSSize,
@@ -163,32 +172,31 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 NSApp.terminate(nil)
             },
             onContentHeightChange: { [weak self] newHeight in
-                self?.resizePopover(toHeight: newHeight)
+                DispatchQueue.main.async {
+                    self?.resizePopover(toHeight: newHeight)
+                }
             }
         )
 
         let hostingView = NSHostingView(rootView: popoverView)
+        hostingView.sizingOptions = [.intrinsicContentSize]
+        hostingView.layoutSubtreeIfNeeded()
+        let initialHeight = max(120, ceil(hostingView.fittingSize.height))
         hostingView.sizingOptions = []
-        hostingView.translatesAutoresizingMaskIntoConstraints = false
 
-        let visualEffectView = NSVisualEffectView()
+        let initialSize = NSSize(width: Self.popoverWidth, height: initialHeight)
+        let visualEffectView = NSVisualEffectView(frame: NSRect(origin: .zero, size: initialSize))
         visualEffectView.material = .popover
         visualEffectView.blendingMode = .behindWindow
         visualEffectView.state = .active
         visualEffectView.wantsLayer = true
         visualEffectView.layer?.cornerRadius = 14
         visualEffectView.layer?.masksToBounds = true
+        visualEffectView.autoresizingMask = [.width, .height]
+
+        hostingView.frame = visualEffectView.bounds
+        hostingView.autoresizingMask = [.width, .height]
         visualEffectView.addSubview(hostingView)
-
-        NSLayoutConstraint.activate([
-            hostingView.topAnchor.constraint(equalTo: visualEffectView.topAnchor),
-            hostingView.leadingAnchor.constraint(equalTo: visualEffectView.leadingAnchor),
-            hostingView.trailingAnchor.constraint(equalTo: visualEffectView.trailingAnchor),
-            hostingView.bottomAnchor.constraint(equalTo: visualEffectView.bottomAnchor),
-        ])
-
-        hostingView.layoutSubtreeIfNeeded()
-        let initialHeight = max(120, ceil(hostingView.fittingSize.height))
 
         let buttonRect = button.window?.convertToScreen(button.convert(button.bounds, to: nil)) ?? .zero
         let visibleFrame = button.window?.screen?.visibleFrame
@@ -196,7 +204,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let frame = Self.popoverFrame(
             buttonRect: buttonRect,
-            panelSize: NSSize(width: 280, height: initialHeight),
+            panelSize: initialSize,
             visibleFrame: visibleFrame
         )
         popoverAnchorTopY = frame.maxY
@@ -214,10 +222,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         panel.isMovable = false
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.transient, .moveToActiveSpace, .ignoresCycle]
+        popoverPanel = panel
         panel.contentView = visualEffectView
         panel.makeKeyAndOrderFront(nil)
 
-        popoverPanel = panel
         installEventMonitors()
     }
 
@@ -226,7 +234,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         let height = ceil(rawHeight)
         guard abs(panel.frame.height - height) > 0.5 else { return }
         panel.setFrame(
-            NSRect(x: panel.frame.minX, y: popoverAnchorTopY - height, width: 280, height: height),
+            NSRect(x: panel.frame.minX, y: popoverAnchorTopY - height, width: Self.popoverWidth, height: height),
             display: true
         )
     }
