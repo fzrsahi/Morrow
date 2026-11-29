@@ -110,16 +110,27 @@ final class IdleMascotTests: XCTestCase {
         XCTAssertEqual(StatusItemController.currentTheme(defaults: suite), .pixel)
     }
 
-    func testPixelAppIconRenders256ptTomoWithTransparentCorners() throws {
+    func testDockAppIconRenders256ptTomoWithFaceAndPaddingInBothThemes() throws {
+        let modernIcon = SettingsWindowController.appIcon(for: .modern)
         let pixelIcon = SettingsWindowController.appIcon(for: .pixel)
+        XCTAssertEqual(modernIcon.size, NSSize(width: 256, height: 256))
         XCTAssertEqual(pixelIcon.size, NSSize(width: 256, height: 256))
-        let cg = try XCTUnwrap(pixelIcon.cgImage(forProposedRect: nil, context: nil, hints: nil))
-        let cov = tomoCoverage(cg)
-        XCTAssertGreaterThan(cov.opaque, 10_000)
-        XCTAssertGreaterThan(cov.shell, 2_000)
-        XCTAssertGreaterThan(cov.screen, 1_000)
-        XCTAssertGreaterThan(cov.cyan, 150)
-        XCTAssertTrue(cov.cornerAlpha.allSatisfy { $0 <= 16 })
+
+        let modernCG = try XCTUnwrap(modernIcon.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let pixelCG = try XCTUnwrap(pixelIcon.cgImage(forProposedRect: nil, context: nil, hints: nil))
+
+        for (name, cov) in [("modern", tomoCoverage(modernCG)), ("pixel", tomoCoverage(pixelCG))] {
+            XCTAssertGreaterThan(cov.opaque, 10_000, "\(name) Dock icon must be visible")
+            XCTAssertGreaterThan(cov.shell, 2_000, "\(name) Dock icon must draw Tomo's shell")
+            XCTAssertGreaterThan(cov.screen, 1_000, "\(name) Dock icon must draw Tomo's screen")
+            XCTAssertGreaterThan(cov.cyan, 150, "\(name) Dock icon must draw Tomo's cyan face")
+            XCTAssertTrue(cov.cornerAlpha.allSatisfy { $0 <= 16 }, "\(name) Dock icon corners must be transparent")
+        }
+
+        // Standard macOS icon outer padding: (10, 10) must remain transparent in both themes.
+        XCTAssertLessThanOrEqual(alphaAt(modernCG, x: 10, y: 10), 16)
+        XCTAssertLessThanOrEqual(alphaAt(pixelCG, x: 10, y: 10), 16)
+        XCTAssertNotEqual(pixelAlphaSignature(modernCG), pixelAlphaSignature(pixelCG))
     }
 
     /// Default behaviour stays intact: agents on keeps the configured idle mascot.
@@ -222,6 +233,23 @@ final class IdleMascotTests: XCTestCase {
         let corners = [(0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)]
         let cornerAlpha = corners.map { x, y in Int(pixels[(y * width + x) * 4 + 3]) }
         return (opaque, shell, screen, cyan, cornerAlpha)
+    }
+
+    private func alphaAt(_ image: CGImage, x: Int, y: Int) -> Int {
+        let width = image.width, height = image.height
+        guard x >= 0, x < width, y >= 0, y < height,
+              let context = CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ), let data = context.data else { return 0 }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = data.assumingMemoryBound(to: UInt8.self)
+        return Int(pixels[(y * width + x) * 4 + 3])
     }
 
     private func pixelAlphaSignature(_ image: CGImage) -> [UInt8] {

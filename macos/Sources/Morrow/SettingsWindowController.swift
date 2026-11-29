@@ -82,9 +82,120 @@ class SettingsWindowController {
     static func appIcon(for theme: IslandUITheme) -> NSImage {
         switch theme {
         case .modern:
-            return bundleAppIcon()
+            return modernAppIcon()
         case .pixel:
             return pixelAppIcon()
+        }
+    }
+
+    /// Crisp 256×256 Modern Tomo icon for Dock / ⌘Tab when `islandUITheme == .modern`.
+    static func modernAppIcon() -> NSImage {
+        let size = NSSize(width: 256, height: 256)
+        return NSImage(size: size, flipped: true) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setAllowsAntialiasing(true)
+            ctx.setShouldAntialias(true)
+            let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+
+            func cg(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
+                NSColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a).cgColor
+            }
+            func fillGrad(_ path: CGPath, _ stops: [(CGFloat, CGColor)], _ start: CGPoint, _ end: CGPoint) {
+                let colors = stops.map(\.1) as CFArray
+                let locs = stops.map(\.0)
+                let grad = CGGradient(colorsSpace: cs, colors: colors, locations: locs)!
+                ctx.saveGState()
+                ctx.addPath(path)
+                ctx.clip()
+                ctx.drawLinearGradient(grad, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                ctx.restoreGState()
+            }
+
+            // Standard macOS squircle: 206×206 centered with 25px margin on all sides
+            let sq = CGPath(roundedRect: CGRect(x: 25, y: 25, width: 206, height: 206), cornerWidth: 46.25, cornerHeight: 46.25, transform: nil)
+            fillGrad(sq, [(0, cg(13, 17, 30)), (1, cg(26, 34, 58))], CGPoint(x: 128, y: 25), CGPoint(x: 128, y: 231))
+
+            ctx.saveGState()
+            ctx.addPath(sq)
+            ctx.clip()
+
+            // Radial cyan-indigo halo
+            let haloGrad = CGGradient(
+                colorsSpace: cs,
+                colors: [cg(125, 211, 252, 0.26), cg(108, 123, 255, 0.12), cg(13, 17, 30, 0)] as CFArray,
+                locations: [0, 0.55, 1]
+            )!
+            ctx.drawRadialGradient(haloGrad, startCenter: CGPoint(x: 128, y: 128), startRadius: 0, endCenter: CGPoint(x: 128, y: 128), endRadius: 96, options: [])
+
+            // Tactile indigo side nubs
+            ctx.setFillColor(cg(108, 123, 255))
+            for nubX in [47.5, 198.0] as [CGFloat] {
+                ctx.addPath(CGPath(roundedRect: CGRect(x: nubX, y: 111.5, width: 10.5, height: 28), cornerWidth: 5.25, cornerHeight: 5.25, transform: nil))
+                ctx.fillPath()
+            }
+
+            // Porcelain pocket shell with soft drop shadow
+            let shell = CGPath(roundedRect: CGRect(x: 54.5, y: 61, width: 147, height: 134), cornerWidth: 37, cornerHeight: 37, transform: nil)
+            ctx.saveGState()
+            ctx.setShadow(offset: CGSize(width: 0, height: -5), blur: 10, color: cg(3, 5, 12, 0.72))
+            ctx.addPath(shell)
+            ctx.setFillColor(cg(241, 245, 249))
+            ctx.fillPath()
+            ctx.restoreGState()
+
+            fillGrad(shell, [(0, cg(241, 245, 249)), (0.65, cg(203, 213, 225)), (1, cg(148, 163, 248))], CGPoint(x: 128, y: 61), CGPoint(x: 128, y: 195))
+
+            // Warm dawn top LED + halo
+            ctx.setFillColor(cg(255, 226, 154, 0.30))
+            ctx.fillEllipse(in: CGRect(x: 128 - 6.5, y: 74.5 - 6.5, width: 13, height: 13))
+            ctx.setFillColor(cg(255, 226, 154))
+            ctx.fillEllipse(in: CGRect(x: 128 - 4.0, y: 74.5 - 4.0, width: 8, height: 8))
+
+            // Glossy dark Dynamic Island screen
+            let screen = CGPath(roundedRect: CGRect(x: 70.5, y: 85.5, width: 115, height: 79), cornerWidth: 24, cornerHeight: 24, transform: nil)
+            fillGrad(screen, [(0, cg(8, 11, 20)), (1, cg(18, 24, 44))], CGPoint(x: 128, y: 85.5), CGPoint(x: 128, y: 164.5))
+            ctx.addPath(screen)
+            ctx.setStrokeColor(cg(125, 211, 252, 0.42))
+            ctx.setLineWidth(1.0)
+            ctx.strokePath()
+
+            // Glowing cyan ^ ‿ ^ face (halo pass + crisp core pass)
+            let face = CGMutablePath()
+            face.move(to: CGPoint(x: 93.5, y: 121.5))
+            face.addQuadCurve(to: CGPoint(x: 111.0, y: 121.5), control: CGPoint(x: 102.25, y: 108.0))
+            face.move(to: CGPoint(x: 145.0, y: 121.5))
+            face.addQuadCurve(to: CGPoint(x: 162.5, y: 121.5), control: CGPoint(x: 153.75, y: 108.0))
+            face.move(to: CGPoint(x: 113.5, y: 138.0))
+            face.addQuadCurve(to: CGPoint(x: 142.5, y: 138.0), control: CGPoint(x: 128.0, y: 151.0))
+
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.addPath(face)
+            ctx.setStrokeColor(cg(125, 211, 252, 0.28))
+            ctx.setLineWidth(8.5)
+            ctx.strokePath()
+
+            ctx.addPath(face)
+            ctx.setStrokeColor(cg(165, 236, 255))
+            ctx.setLineWidth(5.2)
+            ctx.strokePath()
+
+            // Three subtle indigo chin dots
+            ctx.setFillColor(cg(108, 123, 255, 0.55))
+            for cx in [117.0, 128.0, 139.0] as [CGFloat] {
+                ctx.fillEllipse(in: CGRect(x: cx - 2.5, y: 178 - 2.5, width: 5, height: 5))
+            }
+
+            ctx.restoreGState()
+
+            // Subtle top specular squircle rim
+            let rim = CGPath(roundedRect: CGRect(x: 25.5, y: 25.5, width: 205, height: 205), cornerWidth: 45.75, cornerHeight: 45.75, transform: nil)
+            ctx.addPath(rim)
+            ctx.setLineWidth(1.0)
+            ctx.replacePathWithStrokedPath()
+            fillGrad(ctx.path!, [(0, cg(255, 255, 255, 0.24)), (0.4, cg(125, 211, 252, 0.10)), (1, cg(255, 255, 255, 0.04))], CGPoint(x: 128, y: 25), CGPoint(x: 128, y: 231))
+
+            return true
         }
     }
 

@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="logo.svg" width="56" height="56" alt="Morrow logo" valign="middle">&nbsp;
+  <img src="logo.png" width="56" height="56" alt="Morrow logo" valign="middle">&nbsp;
   Morrow
 </h1>
 
