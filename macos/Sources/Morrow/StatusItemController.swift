@@ -16,6 +16,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var popoverPanel: StatusMenuPanel?
     private var isClosingPopover = false
+    private var popoverCloseToken: UUID?
     private var popoverAnchorTopY: CGFloat = 0
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
@@ -278,19 +279,35 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
 
         isClosingPopover = true
+        let token = UUID()
+        popoverCloseToken = token
         let exitFrame = closingPanel.frame.offsetBy(dx: 0, dy: 5)
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.11
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             closingPanel.animator().setFrame(exitFrame, display: true)
             closingPanel.animator().alphaValue = 0
-        }, completionHandler: {
+        }, completionHandler: { [weak self] in
             Task { @MainActor [weak self] in
-                closingPanel.orderOut(nil)
-                closingPanel.contentView = nil
-                self?.isClosingPopover = false
+                self?.finishClosingPopover(closingPanel, token: token)
             }
         })
+
+        // AppKit can skip the animation completion when the window is not in a
+        // GUI session. Release the close guard on a fallback path so the popover
+        // can still be reopened instead of staying permanently locked.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 180_000_000)
+            self?.finishClosingPopover(closingPanel, token: token)
+        }
+    }
+
+    private func finishClosingPopover(_ panel: NSWindow, token: UUID) {
+        guard popoverCloseToken == token else { return }
+        popoverCloseToken = nil
+        panel.orderOut(nil)
+        panel.contentView = nil
+        isClosingPopover = false
     }
 
     private func installEventMonitors() {
