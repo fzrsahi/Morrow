@@ -26,6 +26,7 @@ thiserror = "2"
 # `deny`, not `forbid`: a future OS-facing crate (ipc, platform) may `#[allow]`
 # a reviewed unsafe block. Pure crates add `#![forbid(unsafe_code)]` themselves.
 unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 # The bridge runs on every hook call: small and quick to start. Every
 # crate's release build shares this profile.

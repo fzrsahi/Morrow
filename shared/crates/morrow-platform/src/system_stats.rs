@@ -547,3 +547,67 @@ mod tests {
         assert_eq!(windows_capability(), Capability::Supported);
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn linux_cpu_usage_total_and_bounded() {
+        let prev = CpuTicks {
+            busy: kani::any(),
+            idle: kani::any(),
+        };
+        let curr = CpuTicks {
+            busy: kani::any(),
+            idle: kani::any(),
+        };
+        let pct = cpu_usage(&prev, &curr);
+        if curr.busy < prev.busy || curr.idle < prev.idle {
+            assert!(pct.is_none());
+        }
+        if let Some(value) = pct {
+            assert!(value.is_finite());
+            assert!((0.0..=100.0).contains(&value));
+        }
+    }
+
+    #[kani::proof]
+    fn linux_cpu_usage_overflow_delta_returns_none() {
+        let prev = CpuTicks {
+            busy: kani::any(),
+            idle: kani::any(),
+        };
+        let curr = CpuTicks {
+            busy: kani::any(),
+            idle: kani::any(),
+        };
+        if let (Some(b), Some(i)) = (
+            curr.busy.checked_sub(prev.busy),
+            curr.idle.checked_sub(prev.idle),
+        ) {
+            if b.checked_add(i).is_none() || (b == 0 && i == 0) {
+                assert!(cpu_usage(&prev, &curr).is_none());
+            } else if b == 0 {
+                assert_eq!(cpu_usage(&prev, &curr), Some(0.0));
+            }
+        } else {
+            assert!(cpu_usage(&prev, &curr).is_none());
+        }
+    }
+
+    #[kani::proof]
+    fn linux_memory_used_never_exceeds_total() {
+        let mem = Memory {
+            total_kb: kani::any(),
+            available_kb: kani::any(),
+        };
+        let used = mem.used_kb();
+        assert!(used <= mem.total_kb);
+        if mem.available_kb <= mem.total_kb {
+            assert_eq!(used + mem.available_kb, mem.total_kb);
+        } else {
+            assert_eq!(used, 0);
+        }
+    }
+}
