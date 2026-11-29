@@ -21,10 +21,10 @@
         {
           "blend-mode" : "normal",
           "glass" : true,
-          "image-name" : "tomo-shell.svg",
-          "name" : "tomo-shell",
+          "image-name" : "tomo-face.svg",
+          "name" : "tomo-face",
           "position" : {
-            "scale" : 1,
+            "scale" : 1.08,
             "translation-in-points" : [
               0,
               0
@@ -34,10 +34,10 @@
         {
           "blend-mode" : "normal",
           "glass" : true,
-          "image-name" : "tomo-face.svg",
-          "name" : "tomo-face",
+          "image-name" : "tomo-shell.svg",
+          "name" : "tomo-shell",
           "position" : {
-            "scale" : 1,
+            "scale" : 1.08,
             "translation-in-points" : [
               0,
               0

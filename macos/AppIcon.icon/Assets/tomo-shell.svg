@@ -21,8 +21,11 @@
   <!-- Warm dawn status LED -->
   <circle cx="512" cy="298" r="16" fill="#FFE29A"/>
 
+  <!-- Filled screen rim backing (zero stroke= so actool never drops it) -->
+  <rect x="278" y="338" width="468" height="324" rx="100" fill="#7DD3FC" opacity="0.45"/>
+
   <!-- Glossy pitch-black Dynamic Island screen -->
-  <rect x="282" y="342" width="460" height="316" rx="96" fill="url(#screen)" stroke="#7DD3FC" stroke-opacity="0.45" stroke-width="4"/>
+  <rect x="282" y="342" width="460" height="316" rx="96" fill="url(#screen)"/>
 
   <!-- Chin indicator dots -->
   <circle cx="468" cy="712" r="10" fill="#6C7BFF" opacity="0.55"/>

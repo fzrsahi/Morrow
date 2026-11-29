@@ -95,9 +95,9 @@ class SettingsWindowController {
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
             ctx.setShouldAntialias(false)
 
-            let unit: CGFloat = 9.0
-            let ox: CGFloat = 2.0
-            let oy: CGFloat = 2.0
+            let unit: CGFloat = 7.5
+            let ox: CGFloat = 23.0
+            let oy: CGFloat = 23.0
 
             func fill(_ gx: Int, _ gy: Int, _ gw: Int, _ gh: Int, _ color: NSColor) {
                 color.setFill()
