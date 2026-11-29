@@ -24,8 +24,6 @@ This folder replaces the old implementation plans and progress boards. Those doc
 | [2026-11-26.md](2026-11-26.md) | Duplicate Windows `claude:` status print removed and stale Windows gate docs corrected (#473, Refs #400, handoff #474). |
 | [2026-11-27.md](2026-11-27.md) | Bridge binary relative symlink resolution, stale `.tmp.*` cleanup, and unit tests in `ConfigInstaller.installBridgeBinary` (#479). |
 | [2026-11-27.md](2026-11-27.md) | Restored expanded Music HUD vertical divider in Modern Clean and Retro Cyber themes (#481). |
-| [2026-11-29.md](2026-11-29.md) | Settings titlebar separator fix (#490, PR #492) and its deep-link composition fix with PR #488. |
-| [2026-11-29.md](2026-11-29.md) | Removed horizontal titlebar separator cutting across Settings window traffic lights and sidebar toggle (#490). |
 > Format: `date | what landed | why it matters`. Update this index when you create or modify a memory file. Older entries keep their original text; if a decision changed, append `Superseded on YYYY-MM-DD` to that entry instead of rewriting it.
 
 ## Entry format
