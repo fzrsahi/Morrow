@@ -38,6 +38,7 @@ pub fn anchoring() -> morrow_platform::compositor::Anchoring {
 }
 
 pub fn create(app: &App) -> tauri::Result<()> {
+    crate::logfile::log("morrow: building panel window");
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
         .title("Morrow")
         .decorations(false)
@@ -55,6 +56,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .inner_size(COLLAPSED.0, COLLAPSED.1)
         .visible(false)
         .build()?;
+    crate::logfile::log("morrow: panel window built");
     // Until the frontend reports the chosen shape, start with the old pill.
     fit(
         &window,
@@ -66,13 +68,21 @@ pub fn create(app: &App) -> tauri::Result<()> {
     // Where the island lives on this desktop, said once at startup so a log
     // answers "why is it not above my fullscreen app?" (#109).
     if let Some(reason) = morrow_platform::compositor::current().reason() {
-        println!("morrow: {reason}");
+        crate::logfile::log(&format!("morrow: {reason}"));
     }
     #[cfg(windows)]
     if let Err(error) = crate::windows_panel::install(&window) {
-        eprintln!("morrow: the panel's Windows hooks were not installed: {error}");
+        crate::logfile::err(&format!(
+            "morrow: the panel's Windows hooks were not installed: {error}"
+        ));
     }
-    window.show()
+    crate::logfile::log("morrow: showing panel");
+    let shown = window.show();
+    crate::logfile::log(&format!(
+        "morrow: panel show {}",
+        if shown.is_ok() { "ok" } else { "failed" }
+    ));
+    shown
 }
 
 /// The frontend's measure of the island, in logical pixels. `radii` is the

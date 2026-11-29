@@ -15,6 +15,7 @@ mod hooks;
 mod hotkey;
 mod island;
 mod listener;
+mod logfile;
 mod music;
 mod notifications;
 mod peek_window;
@@ -111,20 +112,24 @@ fn main() -> ExitCode {
 
     let smoke = std::env::var("MORROW_SMOKE").is_ok_and(|v| v == "1");
 
+    logfile::log("morrow: starting");
     let endpoint = current_endpoint();
     let server = match Server::bind(&endpoint) {
         Ok(server) => server,
         Err(Error::AlreadyRunning { path }) => {
-            eprintln!("morrow-app: an island already listens at {path}, exiting");
+            logfile::err(&format!(
+                "morrow-app: an island already listens at {path}, exiting"
+            ));
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            eprintln!("morrow-app: cannot listen at {endpoint}: {error}");
+            logfile::err(&format!("morrow-app: cannot listen at {endpoint}: {error}"));
             return ExitCode::FAILURE;
         }
     };
+    logfile::log("morrow: endpoint bound");
     if smoke {
-        println!("morrow-smoke: listening {}", server.path());
+        logfile::log(&format!("morrow-smoke: listening {}", server.path()));
     }
 
     let hooks_site = hooks::site();
@@ -147,7 +152,9 @@ fn main() -> ExitCode {
     Feed::spawn_discovery(Arc::clone(&feed));
     Feed::spawn_pusher(Arc::clone(&feed), move |sessions, cards| {
         if smoke {
-            println!("morrow-smoke: pushed sessions={sessions} cards={cards}");
+            logfile::log(&format!(
+                "morrow-smoke: pushed sessions={sessions} cards={cards}"
+            ));
         }
     });
 
@@ -158,6 +165,7 @@ fn main() -> ExitCode {
         feed.play_launch();
     }
 
+    logfile::log("morrow: starting tauri runtime");
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(feed)
@@ -254,7 +262,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("morrow-app: {error}");
+            logfile::err(&format!("morrow-app: {error}"));
             ExitCode::FAILURE
         }
     }

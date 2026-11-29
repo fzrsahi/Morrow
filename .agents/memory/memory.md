@@ -24,7 +24,7 @@ This folder replaces the old implementation plans and progress boards. Those doc
 | [2026-11-26.md](2026-11-26.md) | Duplicate Windows `claude:` status print removed and stale Windows gate docs corrected (#473, Refs #400, handoff #474). |
 | [2026-11-27.md](2026-11-27.md) | Bridge binary relative symlink resolution, stale `.tmp.*` cleanup, and unit tests in `ConfigInstaller.installBridgeBinary` (#479). |
 | [2026-11-27.md](2026-11-27.md) | Restored expanded Music HUD vertical divider in Modern Clean and Retro Cyber themes (#481). |
-| [2026-11-29.md](2026-11-29.md) | Windows beta packaging (#486): NSIS target, standalone packager with checksum, tester docs and a proposed pre-release job for @aazhrt. |
+| [2026-11-29.md](2026-11-29.md) | Windows beta packaging and file logging (#486): NSIS target, standalone packager, tester docs, startup log, and a proposed pre-release job for @aazhrt. |
 > Format: `date | what landed | why it matters`. Update this index when you create or modify a memory file. Older entries keep their original text; if a decision changed, append `Superseded on YYYY-MM-DD` to that entry instead of rewriting it.
 
 ## Entry format

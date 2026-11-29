@@ -51,6 +51,17 @@ cargo xwin build -p morrow-app -p morrow-bridge \
 
 Zip `target/x86_64-pc-windows-msvc/release/morrow-app.exe` and `morrow-bridge.exe` together with a short README. The two files must stay side by side: the app installs hooks with the bridge beside it. The SmartScreen and WebView2 notes above still apply.
 
+## Capturing logs from a beta
+
+The shell has no unified log, so beta builds also write their startup lines to `%LOCALAPPDATA%\Morrow\morrow.log` (paste that path into Explorer to open it). The same lines go to the console. For more detail:
+
+```powershell
+$env:MORROW_SMOKE = "1"
+cmd /c "morrow-app.exe >> morrow.log 2>&1"
+```
+
+Attach `morrow.log` to the report. Its stages, in order, are `starting`, `endpoint bound`, `starting tauri runtime`, `building panel window`, `panel window built`, `showing panel`, and `panel show ok|failed`. The last line reached says where a hang begins.
+
 ## CI workflow (for @aazhrt)
 
 `.github/workflows/*` is restricted to @aazhrt by `.agents/docs/ownership.md`. The job below is a proposal, not a committed workflow. It runs the script above and attaches its output to a pre-release.
