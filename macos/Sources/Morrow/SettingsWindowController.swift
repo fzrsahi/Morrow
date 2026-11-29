@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 class SettingsWindowController {
     static let shared = SettingsWindowController()
+    static let selectPageNotification = Notification.Name("MorrowSelectSettingsPage")
     private var window: NSWindow?
     weak var appState: AppState?
 
@@ -16,19 +17,22 @@ class SettingsWindowController {
         }
     }
 
-    func show() {
+    func show(page: SettingsPage? = nil) {
         // Switch to regular activation policy so the window can receive focus
         NSApp.setActivationPolicy(.regular)
         // Use the actual bundle app icon so Dock matches the packaged asset catalog icon.
         NSApp.applicationIconImage = Self.bundleAppIcon()
 
         if let window = window {
+            if let page {
+                NotificationCenter.default.post(name: Self.selectPageNotification, object: page)
+            }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
 
-        let settingsView = SettingsView(appState: appState)
+        let settingsView = SettingsView(appState: appState, initialPage: page ?? .general)
         let hostingView = NSHostingView(rootView: settingsView)
 
         let screen = NSScreen.main ?? NSScreen.screens.first

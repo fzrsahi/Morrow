@@ -286,4 +286,20 @@ final class PanelWindowControllerTests: XCTestCase {
         controller.syncPanelsForTesting()
         XCTAssertEqual(Set(controller.activeSlotFramesForTesting.keys), ["EXT-27"])
     }
+
+    func testVerticalSlideOffsetClearsNotchAndDynamicIslandTopOffset() {
+        let notchOffset = PanelWindowController.verticalSlideOffset(
+            displayMode: .notch,
+            topOffset: 10,
+            physicalNotchHeight: 32
+        )
+        XCTAssertGreaterThanOrEqual(notchOffset, 44)
+
+        let islandOffset = PanelWindowController.verticalSlideOffset(
+            displayMode: .dynamicIsland,
+            topOffset: 18,
+            physicalNotchHeight: 32
+        )
+        XCTAssertGreaterThanOrEqual(islandOffset, notchOffset + 18 + 12)
+    }
 }
