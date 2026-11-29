@@ -15,6 +15,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     private var statusItem: NSStatusItem?
     private var popoverPanel: StatusMenuPanel?
+    private var isClosingPopover = false
     private var popoverAnchorTopY: CGFloat = 0
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
@@ -146,6 +147,25 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     private func togglePopover(from button: NSStatusBarButton) {
+        let buttonRect = button.window?.convertToScreen(button.convert(button.bounds, to: nil)) ?? .zero
+        let visibleFrame = button.window?.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        presentPopover(buttonRect: buttonRect, visibleFrame: visibleFrame)
+    }
+
+    var popoverPanelForTesting: NSWindow? { popoverPanel }
+    var isClosingPopoverForTesting: Bool { isClosingPopover }
+
+    func openPopoverForTesting() {
+        presentPopover(
+            buttonRect: NSRect(x: 600, y: 800, width: 24, height: 24),
+            visibleFrame: NSRect(x: 0, y: 0, width: 1440, height: 900)
+        )
+    }
+
+    private func presentPopover(buttonRect: NSRect, visibleFrame: NSRect) {
+        guard !isClosingPopover else { return }
         if popoverPanel?.isVisible == true {
             closePopover()
             return
@@ -198,10 +218,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         hostingView.autoresizingMask = [.width, .height]
         visualEffectView.addSubview(hostingView)
 
-        let buttonRect = button.window?.convertToScreen(button.convert(button.bounds, to: nil)) ?? .zero
-        let visibleFrame = button.window?.screen?.visibleFrame
-            ?? NSScreen.main?.visibleFrame
-            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let frame = Self.popoverFrame(
             buttonRect: buttonRect,
             panelSize: initialSize,
@@ -252,7 +268,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
 
     func closePopover(animated: Bool = true) {
         removeEventMonitors()
-        guard let closingPanel = popoverPanel else { return }
+        guard let closingPanel = popoverPanel, !isClosingPopover else { return }
         popoverPanel = nil
 
         guard animated else {
@@ -261,6 +277,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             return
         }
 
+        isClosingPopover = true
         let exitFrame = closingPanel.frame.offsetBy(dx: 0, dy: 5)
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.11
@@ -268,9 +285,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             closingPanel.animator().setFrame(exitFrame, display: true)
             closingPanel.animator().alphaValue = 0
         }, completionHandler: {
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 closingPanel.orderOut(nil)
                 closingPanel.contentView = nil
+                self?.isClosingPopover = false
             }
         })
     }

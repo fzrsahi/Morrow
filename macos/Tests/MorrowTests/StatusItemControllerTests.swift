@@ -232,4 +232,34 @@ final class StatusItemControllerTests: XCTestCase {
         )
         XCTAssertEqual(leftFrame.minX, visibleFrame.minX + 8)
     }
+
+    func testSecondOpenDuringClosingAnimationDoesNotCreateSecondPanel() async throws {
+        let controller = StatusItemController.shared
+        let baselineWindowCount = NSApp.windows.count
+        controller.closePopover(animated: false)
+
+        controller.openPopoverForTesting()
+        let firstPanel = try XCTUnwrap(controller.popoverPanelForTesting)
+        XCTAssertTrue(firstPanel.isVisible)
+        XCTAssertEqual(NSApp.windows.count, baselineWindowCount + 1)
+        let windowIDsAfterFirstOpen = Set(NSApp.windows.map { ObjectIdentifier($0) })
+
+        controller.closePopover()
+        XCTAssertTrue(controller.isClosingPopoverForTesting)
+        try await Task.sleep(nanoseconds: 30_000_000)
+
+        controller.openPopoverForTesting()
+        XCTAssertNil(controller.popoverPanelForTesting)
+        XCTAssertEqual(Set(NSApp.windows.map { ObjectIdentifier($0) }), windowIDsAfterFirstOpen)
+        XCTAssertTrue(firstPanel.isVisible)
+
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertFalse(controller.isClosingPopoverForTesting)
+        XCTAssertFalse(firstPanel.isVisible)
+
+        controller.openPopoverForTesting()
+        XCTAssertNotNil(controller.popoverPanelForTesting)
+        controller.closePopover(animated: false)
+        XCTAssertNil(controller.popoverPanelForTesting)
+    }
 }
