@@ -145,6 +145,125 @@ final class SessionDiscoveryCoordinatorTests: XCTestCase {
         try await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(scans.started, 2, "no poll while Codex Desktop is not running")
     }
+
+    func testDeinitOffMainWithActiveWatcherDoesNotDeadlockMainOrResurrect() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("morrow-watcher-deinit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        var scanners = SessionDiscoveryCoordinator.Scanners.inert
+        scanners.watchRoots = { [tempDir.path] }
+
+        final class Holder: @unchecked Sendable {
+            var coordinator: SessionDiscoveryCoordinator?
+        }
+
+        let holder = Holder()
+        weak var weakCoordinator: SessionDiscoveryCoordinator?
+        do {
+            let coordinator = SessionDiscoveryCoordinator(scanners: scanners)
+            coordinator.startProjectsWatcher()
+            XCTAssertNotNil(coordinator.projectsWatcherBox)
+            weakCoordinator = coordinator
+            holder.coordinator = coordinator
+        }
+
+        let deallocated = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInitiated).async {
+            holder.coordinator = nil
+            deallocated.signal()
+        }
+
+        // Wait synchronously on the main thread: if deinit calls DispatchQueue.main.sync
+        // this would deadlock immediately.
+        let result = deallocated.wait(timeout: .now() + 2)
+        XCTAssertEqual(result, .success, "off-main deinit must not block on main queue")
+        XCTAssertNil(weakCoordinator, "coordinator must deallocate without resurrection")
+    }
+
+    func testWatcherBoxStaysAliveUntilWatcherQueueDrainsAndThenDeallocates() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("morrow-watcher-box-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        var scanners = SessionDiscoveryCoordinator.Scanners.inert
+        scanners.watchRoots = { [tempDir.path] }
+        let coordinator = SessionDiscoveryCoordinator(scanners: scanners)
+        coordinator.startProjectsWatcher()
+
+        weak var weakBox = coordinator.projectsWatcherBox
+        let queue = try XCTUnwrap(coordinator.projectsWatcherBox?.queue)
+
+        let entered = DispatchSemaphore(value: 0)
+        let releaseQueue = DispatchSemaphore(value: 0)
+        defer { releaseQueue.signal() }
+
+        queue.async {
+            entered.signal()
+            _ = releaseQueue.wait(timeout: .now() + 5)
+        }
+        XCTAssertEqual(entered.wait(timeout: .now() + 2), .success, "watcher queue never started")
+
+        coordinator.restartProjectsWatcher()
+
+        // Flush main queue twice; the old box must remain alive while box.queue is busy.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+
+        XCTAssertNotNil(weakBox, "watcher box must stay alive until box.queue drains")
+        XCTAssertEqual(weakBox?.isCancelled, true)
+
+        releaseQueue.signal()
+        await waitUntil("watcher box leaked after box.queue drained") { weakBox == nil }
+        coordinator.stop()
+    }
+
+    func testRapidWatcherRestartsAndOffMainTeardownUnderFileChurn() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("morrow-watcher-churn-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        var scanners = SessionDiscoveryCoordinator.Scanners.inert
+        scanners.watchRoots = { [tempDir.path] }
+
+        final class Holder: @unchecked Sendable {
+            var coordinator: SessionDiscoveryCoordinator?
+        }
+
+        let holder = Holder()
+        weak var weakCoordinator: SessionDiscoveryCoordinator?
+        var lastQueue: DispatchQueue?
+
+        do {
+            let coordinator = SessionDiscoveryCoordinator(scanners: scanners)
+            coordinator.startProjectsWatcher()
+            weakCoordinator = coordinator
+            holder.coordinator = coordinator
+
+            let transcriptFile = tempDir.appendingPathComponent("session.jsonl")
+            for i in 0..<20 {
+                try Data("{\"turn\":\(i)}\n".utf8).write(to: transcriptFile)
+                lastQueue = coordinator.projectsWatcherBox?.queue
+                coordinator.restartProjectsWatcher()
+            }
+            lastQueue = coordinator.projectsWatcherBox?.queue
+        }
+
+        await Task.detached {
+            holder.coordinator = nil
+        }.value
+
+        if let lastQueue {
+            await withCheckedContinuation { continuation in
+                lastQueue.async { continuation.resume() }
+            }
+        }
+        XCTAssertNil(weakCoordinator)
+    }
 }
 
 private final class ScanGate: @unchecked Sendable {

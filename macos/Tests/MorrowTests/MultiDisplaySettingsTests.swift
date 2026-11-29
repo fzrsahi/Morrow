@@ -104,11 +104,14 @@ final class MultiDisplaySettingsTests: XCTestCase {
         XCTAssertEqual(restored["EXT-27"]?.enabled, false)
     }
 
-    func testStatusItemMenuCheckmarkTracksIslandEnabledAndRecoversInOneClick() {
+    func testStatusItemMenuCheckmarkTracksIslandEnabledAndRecoversInOneClick() throws {
         let controller = StatusItemController.shared
         let displays = [macBook, external27]
         controller.displaysProvider = { displays }
         let menu = controller.statusMenuForTesting
+        let toggleItem = try XCTUnwrap(
+            menu.items.first { $0.action == #selector(StatusItemController.toggleIslandEnabled) }
+        )
 
         SettingsManager.shared.islandEnabled = true
         SettingsManager.shared.setDisplayConfigurations([
@@ -116,11 +119,11 @@ final class MultiDisplaySettingsTests: XCTestCase {
             "EXT-27": DisplayConfiguration(enabled: false, displayMode: .dynamicIsland, dynamicIslandTopOffset: 10),
         ], displays: displays)
         controller.menuNeedsUpdate(menu)
-        XCTAssertEqual(menu.items.first?.state, .on)
+        XCTAssertEqual(toggleItem.state, .on)
 
         SettingsManager.shared.islandEnabled = false
         controller.menuNeedsUpdate(menu)
-        XCTAssertEqual(menu.items.first?.state, .off)
+        XCTAssertEqual(toggleItem.state, .off)
 
         // When master islandEnabled is true but all connected displays are disabled,
         // checkmark must show .off and one click must recover the preferred display.
@@ -130,24 +133,24 @@ final class MultiDisplaySettingsTests: XCTestCase {
             "EXT-27": DisplayConfiguration(enabled: false, displayMode: .dynamicIsland, dynamicIslandTopOffset: 10),
         ], displays: displays)
         controller.menuNeedsUpdate(menu)
-        XCTAssertEqual(menu.items.first?.state, .off)
+        XCTAssertEqual(toggleItem.state, .off)
 
         controller.performToggleIslandEnabled()
         controller.menuNeedsUpdate(menu)
         XCTAssertTrue(SettingsManager.shared.islandEnabled)
         XCTAssertEqual(SettingsManager.shared.displayConfigurations(for: displays)["builtin"]?.enabled, true)
-        XCTAssertEqual(menu.items.first?.state, .on)
+        XCTAssertEqual(toggleItem.state, .on)
 
         // Clicking while active disables islandEnabled; clicking again restores it.
         controller.performToggleIslandEnabled()
         XCTAssertFalse(SettingsManager.shared.islandEnabled)
         controller.menuNeedsUpdate(menu)
-        XCTAssertEqual(menu.items.first?.state, .off)
+        XCTAssertEqual(toggleItem.state, .off)
 
         controller.performToggleIslandEnabled()
         XCTAssertTrue(SettingsManager.shared.islandEnabled)
         controller.menuNeedsUpdate(menu)
-        XCTAssertEqual(menu.items.first?.state, .on)
+        XCTAssertEqual(toggleItem.state, .on)
     }
 
     func testDisplaySettingsSummaryFormatter() {
