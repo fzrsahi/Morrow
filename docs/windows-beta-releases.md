@@ -37,6 +37,20 @@ bash scripts/ci/windows-package.sh 0.1.0-beta.1
 
 The installer and `SHA256SUMS.txt` land in `dist/windows/`. The script builds the Svelte frontend, the Windows `morrow-bridge` sidecar and the NSIS bundle, then writes the checksum. It refuses to run from macOS or Linux because NSIS needs Windows tooling.
 
+## Portable build from macOS or Linux (no installer)
+
+When no Windows host is available, `cargo-xwin` can cross-compile a portable pair of executables. This is **not** an NSIS installer and has not been run on a real Windows host, so prefer the CI job below when it exists.
+
+Prerequisites: `rustup target add x86_64-pc-windows-msvc`, `cargo install cargo-xwin --locked`, `llvm-rc` on PATH (`brew install llvm` on macOS) and `bun`.
+
+```sh
+(cd shared/desktop && bun install --frozen-lockfile && bun run build)
+cargo xwin build -p morrow-app -p morrow-bridge \
+  --target x86_64-pc-windows-msvc --release --locked
+```
+
+Zip `target/x86_64-pc-windows-msvc/release/morrow-app.exe` and `morrow-bridge.exe` together with a short README. The two files must stay side by side: the app installs hooks with the bridge beside it. The SmartScreen and WebView2 notes above still apply.
+
 ## CI workflow (for @aazhrt)
 
 `.github/workflows/*` is restricted to @aazhrt by `.agents/docs/ownership.md`. The job below is a proposal, not a committed workflow. It runs the script above and attaches its output to a pre-release.
