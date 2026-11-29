@@ -2,29 +2,22 @@
 
 This folder replaces the old implementation plans and progress boards. Those documents described work already in code. A dated record of what and why is enough.
 
+<!-- BEGIN GENERATED INDEX: run ./scripts/ci/memory-index.sh; do not hand-edit -->
+
 | File | Contents |
 |---|---|
-| [2026-11-16.md](2026-11-16.md) | Fork and rebrand (#47), port specification (#33, PR #49), monorepo restructure (#86, PR #171). |
-| [2026-11-21.md](2026-11-21.md) | Rust workspace and Tauri shell (#87 to #90), Option E rejected (#85, PR #117), endpoint contract (#84, PR #115), packaging decisions (#70). |
-| [2026-11-23.md](2026-11-23.md) | Discovery stack (#232 to #287), installer batches (#288 to #312), prayer, quota and push ports, capability truth (#235) and sound outlet (#241). |
-| [2026-11-25.md](2026-11-25.md) | Dead `pointer_position` cleanup (#399), remote installer core (#233), multi-display localization keys restored (#454), desktop island wheel volume and swipe tabs (#462). |
-| [2026-11-25.md](2026-11-25.md) | Dead `pointer_position` cleanup (#399), remote installer core (#233), multi-display localization keys restored (#454), Workspace/Git tab on Windows/Linux (#462). |
-| [2026-11-24.md](2026-11-24.md) | Agent docs and gates, port status map, X11 readers, #399 ports, blocking bridge answer, and desktop Remote shell wiring (#448). |
-| [2026-11-24.md](2026-11-24.md) | Host gates and build docs (#400, #405 to #408), main build repairs (#397, #398, #404), stack merge, docs cleanup, mascot animation gate (#410), Dynamic Island geometry spec (#417), Notch fullscreen concave ears (#424), Dynamic Island geometry fixes (#421), Swift power-banner parity (#399). |
-| [2026-11-25.md](2026-11-25.md) | Dead `pointer_position` cleanup (#399), remote installer core (#233), Dynamic Island geometry, clipping, and state reactivity (#444), Dynamic Island Pixel/Modern visual polish and notification previews (#445), and CI lane router (#369). |
-| [2026-11-25.md](2026-11-25.md) | Dead `pointer_position` cleanup (#399), remote installer core (#233), Dynamic Island geometry, clipping, and state reactivity (#444), Dynamic Island Pixel/Modern visual polish and notification previews (#445), and the compact charging-pill dismiss control (#45). |
-| [2026-11-25.md](2026-11-25.md) | Dead `pointer_position` cleanup (#399), remote installer core (#233), Dynamic Island geometry, clipping, and state reactivity (#444), and Dynamic Island Pixel/Modern visual polish and notification previews (#445). |
-| [2026-11-25.md](2026-11-25.md) | Desktop Settings page localization (#463, Refs #462): translator threading and one new shared string for the Unavailable page. |
-| [2026-11-25.md](2026-11-25.md) | Dead `pointer_position` cleanup (#399), remote installer core (#233), Dynamic Island geometry, clipping, and state reactivity (#444), Dynamic Island Pixel/Modern visual polish and notification previews (#445), and editable desktop shortcut bindings (#462). |
-| [2026-11-25.md](2026-11-25.md) | RAM and idle-wakeup audit: remote pump and peer-check intervals, bounded desktop lyric cache, and the untouched SwiftUI and poll-loop candidates. |
-| [2026-11-24.md](2026-11-24.md) | Host gates and build docs (#400, #405 to #408), main build repairs (#397, #398, #404), stack merge, docs cleanup, mascot animation gate (#410), Dynamic Island geometry spec (#417), Notch fullscreen concave ears (#424), Dynamic Island geometry fixes (#421), Swift power-banner parity (#399), default idle mascot (#44). |
-| [2026-11-25.md](2026-11-25.md) | Dead `pointer_position` cleanup (#399), remote installer core (#233), Dynamic Island geometry, clipping, and state reactivity (#444), Dynamic Island Pixel/Modern visual polish and notification previews (#445), and the theme-aware idle mascot Lumen (#44, PR #416; Pip and Nori rejected; no images committed). |
+| [2026-11-16.md](2026-11-16.md) | Fork and rebrand (#47): CodeIsland became Morrow. Repo URLs, Homebrew cask, DMG and app names moved to `morrow`. |
+| [2026-11-21.md](2026-11-21.md) | Rust workspace and Tauri shell (#87 to #90, stack merged as `90cdbbf`): `morrow-protocol`, `morrow-ipc` with Unix domain sockets, `morrow-bridge` for Claude Code, and the Tauri X11 panel with … |
+| [2026-11-23.md](2026-11-23.md) | Discovery stack (#232, #244 to #248, #259 to #261, #266, #267, PRs #254 to #287): eleven store and process readers grew to thirteen configured readers. Backfill on attach, config root ladders, path … |
+| [2026-11-24.md](2026-11-24.md) | Swift power-banner parity (#399): `PowerBannerResolver` in `SystemMonitorManager.swift` holds the threshold chain and adapter-name rules as pure values; `morrow_core::power_banner` mirrors them with … |
+| [2026-11-25.md](2026-11-25.md) | Dead pointer_position references (#399): removed the last references to the `pointer_position` command that #374 had already deleted: the `a_definition_is_not_a_caller` guard test in `commands.rs` … |
+| [2026-11-26.md](2026-11-26.md) | Windows status duplicate and stale gate docs (#473): Removed the second Windows `claude:` print, its orphaned `let _ = site;` and the stale comment in `cli.rs`; corrected two stale claims in … |
+| [2026-11-27.md](2026-11-27.md) | Bridge binary symlink resolution during install (#479): `ConfigInstaller.installBridgeBinary` now prefers `Helpers/morrow-bridge` (and `execDir/morrow-bridge`), resolves symlinks via … |
+| [2026-11-29.md](2026-11-29.md) | SessionDiscoveryCoordinator watcher teardown and box lifetime (#496): Issue #496 removed `self` capture and `DispatchQueue.main.sync` from `SessionDiscoveryCoordinator.deinit` via a `nonisolated … |
 
-| [2026-11-25.md](2026-11-25.md) | Remaining #465 parity: per-display settings, Sound/Mascots/Buddy/Lyrics pages, tabs, notification previews and diagnostics export; Apple/hardware gaps documented in port-status. |
-| [2026-11-26.md](2026-11-26.md) | Duplicate Windows `claude:` status print removed and stale Windows gate docs corrected (#473, Refs #400, handoff #474). |
-| [2026-11-27.md](2026-11-27.md) | Bridge binary relative symlink resolution, stale `.tmp.*` cleanup, and unit tests in `ConfigInstaller.installBridgeBinary` (#479). |
-| [2026-11-27.md](2026-11-27.md) | Restored expanded Music HUD vertical divider in Modern Clean and Retro Cyber themes (#481). |
-> Format: `date | what landed | why it matters`. Update this index when you create or modify a memory file. Older entries keep their original text; if a decision changed, append `Superseded on YYYY-MM-DD` to that entry instead of rewriting it.
+<!-- END GENERATED INDEX -->
+
+> Format: one row per dated file, generated from that file's first `## ` heading and its `- Landed:` line. Add a dated entry file, do not hand-edit the table, and run `./scripts/ci/memory-index.sh` before committing. `verify-local.sh` runs `--check` on every commit. If a merge conflicts in the table, resolve it by rerunning the script instead of choosing sides: the output is deterministic. Older entries keep their original text; if a decision changed, append `Superseded on YYYY-MM-DD` to that entry instead of rewriting it.
 
 ## Entry format
 
