@@ -11,6 +11,8 @@ git config core.hooksPath .githooks   # one-time per clone
 
 The `.githooks/pre-commit` hook runs the same guard. It also runs `shared/ci/check-crate-boundaries.sh`, which enforces the allowed internal dependencies listed below. `linux/ci/test.sh` runs the same check in CI. On macOS, `cargo tauri dev` validates only the Svelte preview, not native window docking. The Rust compiler strips Wayland and Windows code when built on macOS. Use containers (OrbStack, Xvfb) or VMs for OS-level windowing.
 
+Memory entries follow the same single-source rule. Write the entry in `.agents/memory/YYYY-MM-DD.md`, then run `./scripts/ci/memory-index.sh`. That regenerates the index table in `.agents/memory/memory.md` from the dated files, one row per date. Do not hand-edit `memory.md`: every PR that appended a row there conflicted with every other PR. `verify-local.sh` runs `./scripts/ci/memory-index.sh --check`, so an unregenerated index fails before the push. If two branches do collide in the generated table, resolve it by rerunning the script rather than choosing a side, because the dated files determine the output.
+
 ## 2. Issue first, one issue per PR
 
 Open an issue before writing code. Branch from fresh `main`:
