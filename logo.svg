@@ -1,14 +1,84 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- macOS icon: 824x824 content centered on 1024x1024 canvas -->
-  <rect x="100" y="100" width="824" height="824" rx="180" fill="#ffffff"/>
-  <g transform="translate(100,100)">
-    <!-- Dynamic Island (notch pill shape) -->
-    <rect x="154.5" y="309" width="515" height="206" rx="103" fill="#1a1a1a"/>
-    <!-- Eyes -->
-    <rect x="257.5" y="360.5" width="103" height="103" rx="8" fill="#f5a623"/>
-    <rect x="463" y="360.5" width="103" height="103" rx="8" fill="#f5a623"/>
-    <!-- Pupils -->
-    <rect x="309" y="360.5" width="51.5" height="51.5" rx="4" fill="#ffffff"/>
-    <rect x="514.5" y="360.5" width="51.5" height="51.5" rx="4" fill="#ffffff"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D111E"/>
+      <stop offset="100%" stop-color="#1A223A"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#7DD3FC" stop-opacity="0.30"/>
+      <stop offset="55%" stop-color="#6C7BFF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#0D111E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="40%" stop-color="#7DD3FC" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/>
+      <stop offset="65%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#94A3F8"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#080B14"/>
+      <stop offset="100%" stop-color="#12182C"/>
+    </linearGradient>
+    <clipPath id="sq-clip">
+      <rect x="100" y="100" width="824" height="824" rx="185"/>
+    </clipPath>
+    <filter id="shell-shadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#03050C" flood-opacity="0.72"/>
+    </filter>
+    <filter id="face-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="led-glow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- macOS squircle backdrop -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+
+  <g clip-path="url(#sq-clip)">
+    <circle cx="512" cy="512" r="370" fill="url(#halo)"/>
+
+    <!-- Tactile side button nubs -->
+    <rect x="190" y="446" width="42" height="112" rx="21" fill="#6C7BFF"/>
+    <rect x="792" y="446" width="42" height="112" rx="21" fill="#6C7BFF"/>
+
+    <!-- Pocket-monitor shell -->
+    <g filter="url(#shell-shadow)">
+      <rect x="218" y="244" width="588" height="536" rx="148" fill="url(#shell)"/>
+    </g>
+
+    <!-- Top warm dawn status LED -->
+    <circle cx="512" cy="298" r="16" fill="#FFE29A" filter="url(#led-glow)"/>
+
+    <!-- Glossy pitch-black Dynamic Island screen -->
+    <rect x="282" y="342" width="460" height="316" rx="96" fill="url(#screen)" stroke="#7DD3FC" stroke-opacity="0.42" stroke-width="4"/>
+
+    <!-- Glowing cyan ^ ‿ ^ face -->
+    <g filter="url(#face-glow)" fill="none" stroke="#A5ECFF" stroke-linecap="round">
+      <path d="M 374 486 Q 409 432 444 486" stroke-width="20"/>
+      <path d="M 580 486 Q 615 432 650 486" stroke-width="20"/>
+      <path d="M 454 552 Q 512 604 570 552" stroke-width="18"/>
+    </g>
+
+    <!-- Chin indicator dots -->
+    <circle cx="468" cy="712" r="10" fill="#6C7BFF" opacity="0.55"/>
+    <circle cx="512" cy="712" r="10" fill="#6C7BFF" opacity="0.55"/>
+    <circle cx="556" cy="712" r="10" fill="#6C7BFF" opacity="0.55"/>
   </g>
+
+  <!-- Subtle top specular rim -->
+  <rect x="101.25" y="101.25" width="821.5" height="821.5" rx="183.75" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
 </svg>

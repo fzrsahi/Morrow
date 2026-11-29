@@ -1,15 +1,43 @@
 {
-  "fill" : "system-light",
+  "fill" : {
+    "linear-gradient" : [
+      "display-p3:0.05098,0.06667,0.11765,1.00000",
+      "display-p3:0.10196,0.13333,0.22745,1.00000"
+    ],
+    "orientation" : {
+      "start" : {
+        "x" : 0.5,
+        "y" : 0
+      },
+      "stop" : {
+        "x" : 0.5,
+        "y" : 1
+      }
+    }
+  },
   "groups" : [
     {
       "layers" : [
         {
           "blend-mode" : "normal",
           "glass" : true,
-          "image-name" : "logo 2.svg",
-          "name" : "logo 2",
+          "image-name" : "tomo-shell.svg",
+          "name" : "tomo-shell",
           "position" : {
-            "scale" : 2,
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "blend-mode" : "normal",
+          "glass" : true,
+          "image-name" : "tomo-face.svg",
+          "name" : "tomo-face",
+          "position" : {
+            "scale" : 1,
             "translation-in-points" : [
               0,
               0
