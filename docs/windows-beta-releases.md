@@ -1,0 +1,90 @@
+# Windows beta downloads
+
+Morrow's Windows port is experimental. Beta builds are **unsigned NSIS installers** for Windows 10/11 x64. There is no Rust toolchain, Bun or tauri-cli on the tester's machine: the download is one `.exe`.
+
+## Get a build
+
+1. Open <https://github.com/fzrsahi/Morrow/releases> and pick the newest **pre-release** whose tag ends in `-beta.N`. Stable releases are macOS-only today.
+2. Download the `.exe` and `SHA256SUMS.txt` from that pre-release.
+3. Optional checksum check in PowerShell, from the download folder:
+
+   ```powershell
+   Get-FileHash .\Morrow_0.1.0-beta.1_x64-setup.exe -Algorithm SHA256
+   ```
+
+   Compare the hash with the line for that file in `SHA256SUMS.txt`. The exact file name comes from the version in the tag.
+
+## Install
+
+- Double-click the `.exe`. The install is **per user**, so no administrator rights are needed.
+- Windows needs the **WebView2 Runtime**. Windows 11 ships it; on Windows 10 install the Microsoft Edge WebView2 Evergreen Runtime first.
+- The beta is unsigned. SmartScreen will say *"Windows protected your PC"*. Choose **More info -> Run anyway**. Signing is deferred until a stable Windows release (#70).
+- On first launch Morrow installs its Claude Code hooks. Codex users should run `/hooks` and trust the Morrow entries, or Codex silently ignores them.
+
+## Known limits
+
+- None of the Windows desktop gates W-001 through W-009 has run on a real Windows host. Beta testers are the first real users.
+- The installer hooks Claude Code only. The other integrations have no Windows config paths yet.
+- Report problems with the beta tag, Windows build and reproduction steps at <https://github.com/fzrsahi/Morrow/issues>.
+
+## Produce a beta build
+
+On a Windows host (Git Bash), from the repository root:
+
+```sh
+bash scripts/ci/windows-package.sh 0.1.0-beta.1
+```
+
+The installer and `SHA256SUMS.txt` land in `dist/windows/`. The script builds the Svelte frontend, the Windows `morrow-bridge` sidecar and the NSIS bundle, then writes the checksum. It refuses to run from macOS or Linux because NSIS needs Windows tooling.
+
+## CI workflow (for @aazhrt)
+
+`.github/workflows/*` is restricted to @aazhrt by `.agents/docs/ownership.md`. The job below is a proposal, not a committed workflow. It runs the script above and attaches its output to a pre-release.
+
+```yaml
+name: Windows beta .exe
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Bare semver, e.g. 0.1.0-beta.1'
+        required: true
+  push:
+    tags:
+      - 'v*-beta.*'
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.98.0'
+          targets: x86_64-pc-windows-msvc
+      - uses: oven-sh/setup-bun@v2
+      - name: Install tauri-cli
+        run: cargo install tauri-cli --version '^2' --locked
+      - name: Package NSIS
+        shell: bash
+        run: |
+          VERSION="${{ inputs.version || github.ref_name }}"
+          bash scripts/ci/windows-package.sh "${VERSION#v}"
+      - name: Publish pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version || github.ref_name }}
+          prerelease: true
+          body: |
+            Unsigned Windows beta. See docs/windows-beta-releases.md for
+            SmartScreen steps, WebView2 and known limits.
+          files: |
+            dist/windows/*.exe
+            dist/windows/SHA256SUMS.txt
+```
+
+A manual dispatch with `version: 0.1.0-beta.1` also needs a matching tag if the release action is to attach the artifacts to it; the simplest path is to push `v0.1.0-beta.1`, which triggers both the tag run and the upload.

@@ -16,7 +16,8 @@
     "targets": [
       "deb",
       "rpm",
-      "appimage"
+      "appimage",
+      "nsis"
     ],
     "icon": [
       "icons/icon.png"
