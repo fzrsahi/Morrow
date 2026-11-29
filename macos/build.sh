@@ -110,6 +110,14 @@ build_mac() {
         "$APP_BUNDLE/Contents/Helpers/morrow-bridge" 2>/dev/null || true
 
     echo "Compiling app icon assets..."
+    GENERATED_ICON=".build/generated-icon/AppIcon.icon"
+    ICON_INPUT="$ICON_SOURCE"
+    if [ -f "scripts/generate-tomo-icon.swift" ]; then
+        mkdir -p /tmp/swift-module-cache
+        if swift -module-cache-path /tmp/swift-module-cache scripts/generate-tomo-icon.swift "$GENERATED_ICON"; then
+            ICON_INPUT="$GENERATED_ICON"
+        fi
+    fi
     xcrun actool \
         --output-format human-readable-text \
         --warnings \
@@ -122,11 +130,13 @@ build_mac() {
         --output-partial-info-plist "$ICON_INFO_PLIST" \
         --compile "$APP_BUNDLE/Contents/Resources" \
         "$ICON_CATALOG" \
-        "$ICON_SOURCE"
-    if [ -f "Sources/Morrow/Resources/AppIcon.icns" ]; then
-        cp "Sources/Morrow/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
-    elif [ -f "Sources/CodeIsland/Resources/AppIcon.icns" ]; then
-        cp "Sources/CodeIsland/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+        "$ICON_INPUT"
+    if [ ! -s "$APP_BUNDLE/Contents/Resources/AppIcon.icns" ]; then
+        if [ -f "Sources/Morrow/Resources/AppIcon.icns" ]; then
+            cp "Sources/Morrow/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+        elif [ -f "Sources/CodeIsland/Resources/AppIcon.icns" ]; then
+            cp "Sources/CodeIsland/Resources/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+        fi
     fi
 
     # Copy the SPM resource bundle into Contents/Resources/ (required for code signing)

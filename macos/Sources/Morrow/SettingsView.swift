@@ -3156,6 +3156,17 @@ private struct MascotsPage: View {
     @AppStorage(SettingsKey.mascotSpeed) private var mascotSpeed = SettingsDefaults.mascotSpeed
     @AppStorage(SettingsKey.defaultSource) private var defaultSource = SettingsDefaults.defaultSource
 
+    private let tomoMascot: (name: String, source: String, desc: String, color: Color) = (
+        "Tomo",
+        IdleMascotSource.morrow,
+        "Morrow Official Mascot (Modern & Pixel)",
+        Color(red: 0.49, green: 0.83, blue: 0.99)
+    )
+
+    private var pickerMascotList: [(name: String, source: String, desc: String, color: Color)] {
+        [tomoMascot] + mascotList
+    }
+
     private let mascotList: [(name: String, source: String, desc: String, color: Color)] = [
         ("Clawd", "claude", "Claude Code", Color(red: 0.871, green: 0.533, blue: 0.427)),
         ("Dex", "codex", "Codex (OpenAI)", Color(red: 0.92, green: 0.92, blue: 0.93)),
@@ -3217,7 +3228,7 @@ private struct MascotsPage: View {
                 ), in: 0...300, step: 25)
 
                 Picker(selection: $defaultSource) {
-                    ForEach(mascotList, id: \.source) { mascot in
+                    ForEach(pickerMascotList, id: \.source) { mascot in
                         Text(mascot.desc).tag(mascot.source)
                     }
                 } label: {
@@ -3227,6 +3238,17 @@ private struct MascotsPage: View {
                 .onChange(of: defaultSource) { _, _ in
                     ESP32StatePublisher.shared.notifyDirty()
                 }
+            }
+
+            Section("Morrow Official Mascot") {
+                MascotRow(
+                    name: tomoMascot.name,
+                    source: tomoMascot.source,
+                    desc: tomoMascot.desc,
+                    color: tomoMascot.color,
+                    status: previewStatus,
+                    badge: "MORROW"
+                )
             }
 
             Section {
@@ -3251,6 +3273,7 @@ private struct MascotRow: View {
     let desc: String
     let color: Color
     let status: AgentStatus
+    var badge: String? = nil
 
     var body: some View {
         HStack(spacing: 16) {
@@ -3258,6 +3281,10 @@ private struct MascotRow: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.black)
                     .frame(width: 56, height: 56)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(badge != nil ? color.opacity(0.6) : Color.clear, lineWidth: 1.5)
+                    )
                 MascotView(source: source, status: status, size: 40)
             }
 
@@ -3265,6 +3292,21 @@ private struct MascotRow: View {
                 HStack(spacing: 6) {
                     Text(name)
                         .font(.system(size: 14, weight: .bold, design: .monospaced))
+                    if let badge {
+                        Text(badge)
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(Color(red: 0.65, green: 0.93, blue: 1.0))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(
+                                Capsule()
+                                    .fill(Color(red: 0.42, green: 0.48, blue: 1.0).opacity(0.32))
+                            )
+                            .overlay(
+                                Capsule()
+                                    .stroke(color.opacity(0.55), lineWidth: 1)
+                            )
+                    }
                     if let icon = cliIcon(source: source, size: 16) {
                         Image(nsImage: icon)
                             .resizable()

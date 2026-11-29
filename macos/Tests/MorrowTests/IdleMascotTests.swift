@@ -43,11 +43,39 @@ final class IdleMascotTests: XCTestCase {
     }
 
     func testMorrowMascotDrawsVisiblePixels() throws {
-        let mascot = MascotView(source: IdleMascotSource.morrow, status: .idle, size: 27)
-            .environment(\.mascotAnimationsActive, false)
-            .environment(\.mascotStaticTime, 1.0)
-        let image = try XCTUnwrap(OffscreenRender.rasterize(mascot, scale: 2))
-        XCTAssertGreaterThan(tomoCoverage(image).opaque, 100, "Tomo must be drawn at 27pt")
+        for source in [IdleMascotSource.morrow, "tomo"] {
+            let mascot = MascotView(source: source, status: .idle, size: 27)
+                .environment(\.mascotAnimationsActive, false)
+                .environment(\.mascotStaticTime, 1.0)
+            let image = try XCTUnwrap(OffscreenRender.rasterize(mascot, scale: 2))
+            XCTAssertGreaterThan(tomoCoverage(image).opaque, 100, "Tomo (\(source)) must be drawn at 27pt")
+        }
+    }
+
+    func testTomoRendersAcrossStatusesInBothThemes() throws {
+        for theme in [IslandUITheme.modern, IslandUITheme.pixel] {
+            let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+            suite.set(theme.rawValue, forKey: SettingsKey.islandUITheme)
+
+            var renders: [CGImage] = []
+            for status in [AgentStatus.idle, AgentStatus.processing, AgentStatus.waitingApproval] {
+                let mascot = MascotView(source: IdleMascotSource.morrow, status: status, size: 27)
+                    .environment(\.mascotAnimationsActive, false)
+                    .environment(\.mascotStaticTime, 0.35)
+                    .defaultAppStorage(suite)
+                let image = try XCTUnwrap(OffscreenRender.rasterize(mascot, scale: 3))
+                let cov = tomoCoverage(image)
+                XCTAssertGreaterThan(cov.opaque, 500, "Tomo must render for \(status) in \(theme)")
+                XCTAssertGreaterThan(cov.shell, 200)
+                XCTAssertGreaterThan(cov.screen, 100)
+                renders.append(image)
+            }
+            XCTAssertNotEqual(
+                pixelAlphaSignature(renders[0]),
+                pixelAlphaSignature(renders[2]),
+                "Tomo waitingApproval must differ from idle in \(theme)"
+            )
+        }
     }
 
     /// Tomo is the #485 choice: both `islandUITheme` finishes must read at the
