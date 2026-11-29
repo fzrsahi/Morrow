@@ -139,7 +139,19 @@ if echo "$TARGET_FILES" | grep -qE '(^|/)L10n(\+Strings)?\.swift$|strings\.gener
     fi
 fi
 
-# 8. Crate dependency boundaries (.agents/docs/ownership.md and rust-purity.sh)
+# 8. Memory index drift: dated .agents/memory/*.md files are the source of
+# truth; memory.md is generated. Two PRs that each append a row are the conflict
+# this check prevents. Run it unconditionally: adding a dated file is enough to
+# make the checked-in index stale.
+if [ -x "scripts/ci/memory-index.sh" ] && command -v python3 >/dev/null 2>&1; then
+    echo "==> Checking generated memory index..."
+    ./scripts/ci/memory-index.sh --check || {
+        echo "ERROR: memory index is out of date — run ./scripts/ci/memory-index.sh"
+        exit 1
+    }
+fi
+
+# 9. Crate dependency boundaries (.agents/docs/ownership.md and rust-purity.sh)
 if [ -x "shared/ci/check-crate-boundaries.sh" ]; then
     ./shared/ci/check-crate-boundaries.sh >/dev/null || {
         echo "ERROR: crate dependency boundaries violated. Run ./shared/ci/check-crate-boundaries.sh"
