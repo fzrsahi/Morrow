@@ -167,8 +167,8 @@ pub fn render_tomo_rgba(pixel: bool) -> (Vec<u8>, u32, u32) {
         ] {
             set_px(ex + 6, ey + 6, cyan);
         }
-        for cx in [7, 10, 12] {
-            set_px(cx + 6, 15 + 6, indigo);
+        for cx in [6, 9, 12] {
+            fill_rect(cx, 14, 2, 1, indigo);
         }
     } else {
         // 32×32 smooth Modern Tomo rounded squircle

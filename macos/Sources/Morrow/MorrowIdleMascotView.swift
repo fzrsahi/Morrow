@@ -194,10 +194,10 @@ struct MorrowIdleMascotView: View {
         fill(9, 12, 2, 1, Self.pixelCyan)
         fill(11, 11, 1, 1, Self.pixelCyan)
 
-        // 3 chin dot pixels
-        fill(7, 15, 1, 1, Self.pixelIndigo)
-        fill(10, 15, 1, 1, Self.pixelIndigo)
-        fill(12, 15, 1, 1, Self.pixelIndigo)
+        // 3 symmetric chin dot pixels
+        for cx in [6, 9, 12] {
+            fill(CGFloat(cx), 14, 2, 1, Self.pixelIndigo)
+        }
     }
 }
 

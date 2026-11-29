@@ -261,8 +261,8 @@ class SettingsWindowController {
             ] {
                 fill(px + ex, py + ey, 1, 1, cyan)
             }
-            for cx in [7, 10, 12] {
-                fill(px + cx, py + 15, 1, 1, indigo)
+            for cx in [6, 9, 12] {
+                fill(px + cx, py + 14, 2, 1, indigo)
             }
             return true
         }
