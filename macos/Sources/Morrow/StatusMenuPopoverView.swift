@@ -20,6 +20,7 @@ struct StatusMenuPopoverView: View {
     var onOpenSettings: (SettingsPage?) -> Void
     var onCheckForUpdates: () -> Void
     var onQuit: () -> Void
+    var onContentHeightChange: ((CGFloat) -> Void)? = nil
 
     @State private var hoveredTile: String?
 
@@ -74,6 +75,24 @@ struct StatusMenuPopoverView: View {
         }
         .padding(12)
         .frame(width: 280)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        let h = ceil(proxy.size.height)
+                        if h > 0 { onContentHeightChange?(h) }
+                    }
+                    .onChange(of: proxy.size.height) { _, newHeight in
+                        let h = ceil(newHeight)
+                        if h > 0 { onContentHeightChange?(h) }
+                    }
+            }
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
+        )
     }
 
     private var headerSection: some View {
@@ -211,6 +230,7 @@ struct StatusMenuPopoverView: View {
                 id: "appearance",
                 icon: currentTheme == .modern ? "sparkles" : "square.grid.3x3.fill",
                 iconActive: true,
+                activeColor: .blue,
                 title: l10n["appearance"],
                 value: currentTheme == .modern ? "Modern" : "Pixel"
             ) {
@@ -223,6 +243,7 @@ struct StatusMenuPopoverView: View {
                 id: "sound",
                 icon: soundEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
                 iconActive: soundEnabled,
+                activeColor: .green,
                 title: l10n["sound"],
                 value: soundEnabled ? "ON" : l10n["mute"]
             ) {
@@ -235,6 +256,7 @@ struct StatusMenuPopoverView: View {
         id: String,
         icon: String,
         iconActive: Bool,
+        activeColor: Color = .accentColor,
         title: String,
         value: String,
         action: @escaping () -> Void
@@ -244,7 +266,7 @@ struct StatusMenuPopoverView: View {
             HStack(spacing: 8) {
                 ZStack {
                     Circle()
-                        .fill(iconActive ? Color.accentColor : Color.primary.opacity(0.1))
+                        .fill(iconActive ? activeColor : Color.primary.opacity(0.1))
                         .frame(width: 26, height: 26)
                     Image(systemName: icon)
                         .font(.system(size: 11.5, weight: .semibold))

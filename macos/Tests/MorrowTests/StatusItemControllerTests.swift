@@ -173,4 +173,38 @@ final class StatusItemControllerTests: XCTestCase {
             XCTAssertGreaterThan(hosting.fittingSize.height, 0)
         }
     }
+
+    func testPopoverFrameAnchorsBelowButtonAndClampsToScreen() {
+        let visibleFrame = NSRect(x: 0, y: 0, width: 1440, height: 875)
+        let panelSize = NSSize(width: 280, height: 250)
+
+        // Centered button
+        let centeredButton = NSRect(x: 700, y: 876, width: 30, height: 24)
+        let centeredFrame = StatusItemController.popoverFrame(
+            buttonRect: centeredButton,
+            panelSize: panelSize,
+            visibleFrame: visibleFrame
+        )
+        XCTAssertEqual(centeredFrame.maxY, centeredButton.minY - 6)
+        XCTAssertEqual(centeredFrame.midX, centeredButton.midX)
+        XCTAssertEqual(centeredFrame.size, panelSize)
+
+        // Right-edge button clamps inside visibleFrame - edgePadding (8)
+        let rightButton = NSRect(x: 1410, y: 876, width: 24, height: 24)
+        let rightFrame = StatusItemController.popoverFrame(
+            buttonRect: rightButton,
+            panelSize: panelSize,
+            visibleFrame: visibleFrame
+        )
+        XCTAssertEqual(rightFrame.maxX, visibleFrame.maxX - 8)
+
+        // Left-edge button clamps inside visibleFrame + edgePadding (8)
+        let leftButton = NSRect(x: 2, y: 876, width: 24, height: 24)
+        let leftFrame = StatusItemController.popoverFrame(
+            buttonRect: leftButton,
+            panelSize: panelSize,
+            visibleFrame: visibleFrame
+        )
+        XCTAssertEqual(leftFrame.minX, visibleFrame.minX + 8)
+    }
 }

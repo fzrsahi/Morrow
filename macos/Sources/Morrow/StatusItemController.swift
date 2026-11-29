@@ -2,15 +2,22 @@ import AppKit
 import MorrowCore
 import SwiftUI
 
+private final class StatusMenuPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
 @MainActor
-final class StatusItemController: NSObject, NSMenuDelegate, NSPopoverDelegate {
+final class StatusItemController: NSObject, NSMenuDelegate {
     static let shared = StatusItemController()
 
     weak var appState: AppState?
 
     private var statusItem: NSStatusItem?
-    private var popover: NSPopover?
+    private var popoverPanel: StatusMenuPanel?
+    private var popoverAnchorTopY: CGFloat = 0
     private var globalClickMonitor: Any?
+    private var localClickMonitor: Any?
     private var localKeyMonitor: Any?
 
     private var statusHeaderItem: NSMenuItem?
@@ -94,6 +101,26 @@ final class StatusItemController: NSObject, NSMenuDelegate, NSPopoverDelegate {
 
     // MARK: - Click & Popover Lifecycle
 
+    static func popoverFrame(
+        buttonRect: NSRect,
+        panelSize: NSSize,
+        visibleFrame: NSRect,
+        gap: CGFloat = 6,
+        edgePadding: CGFloat = 8
+    ) -> NSRect {
+        let topY = buttonRect.minY - gap
+        let idealX = buttonRect.midX - panelSize.width / 2
+        let minX = visibleFrame.minX + edgePadding
+        let maxX = max(minX, visibleFrame.maxX - panelSize.width - edgePadding)
+        let clampedX = min(max(idealX, minX), maxX)
+        return NSRect(
+            x: clampedX,
+            y: topY - panelSize.height,
+            width: panelSize.width,
+            height: panelSize.height
+        )
+    }
+
     @objc private func handleStatusButtonClick(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
         let isContextClick = event?.type == .rightMouseUp
@@ -110,7 +137,7 @@ final class StatusItemController: NSObject, NSMenuDelegate, NSPopoverDelegate {
     }
 
     private func togglePopover(from button: NSStatusBarButton) {
-        if popover?.isShown == true {
+        if popoverPanel?.isVisible == true {
             closePopover()
             return
         }
@@ -134,38 +161,81 @@ final class StatusItemController: NSObject, NSMenuDelegate, NSPopoverDelegate {
             onQuit: { [weak self] in
                 self?.closePopover()
                 NSApp.terminate(nil)
+            },
+            onContentHeightChange: { [weak self] newHeight in
+                self?.resizePopover(toHeight: newHeight)
             }
         )
 
-        let hostingController = NSHostingController(rootView: popoverView)
-        let fittingSize = hostingController.sizeThatFits(in: NSSize(width: 280, height: 600))
-        hostingController.preferredContentSize = NSSize(width: 280, height: fittingSize.height)
+        let hostingView = NSHostingView(rootView: popoverView)
+        hostingView.sizingOptions = []
+        hostingView.translatesAutoresizingMaskIntoConstraints = false
 
-        let newPopover = NSPopover()
-        newPopover.behavior = .transient
-        newPopover.animates = true
-        newPopover.delegate = self
-        newPopover.contentViewController = hostingController
-        popover = newPopover
+        let visualEffectView = NSVisualEffectView()
+        visualEffectView.material = .popover
+        visualEffectView.blendingMode = .behindWindow
+        visualEffectView.state = .active
+        visualEffectView.wantsLayer = true
+        visualEffectView.layer?.cornerRadius = 14
+        visualEffectView.layer?.masksToBounds = true
+        visualEffectView.addSubview(hostingView)
 
-        newPopover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        newPopover.contentViewController?.view.window?.makeKey()
+        NSLayoutConstraint.activate([
+            hostingView.topAnchor.constraint(equalTo: visualEffectView.topAnchor),
+            hostingView.leadingAnchor.constraint(equalTo: visualEffectView.leadingAnchor),
+            hostingView.trailingAnchor.constraint(equalTo: visualEffectView.trailingAnchor),
+            hostingView.bottomAnchor.constraint(equalTo: visualEffectView.bottomAnchor),
+        ])
+
+        hostingView.layoutSubtreeIfNeeded()
+        let initialHeight = max(120, ceil(hostingView.fittingSize.height))
+
+        let buttonRect = button.window?.convertToScreen(button.convert(button.bounds, to: nil)) ?? .zero
+        let visibleFrame = button.window?.screen?.visibleFrame
+            ?? NSScreen.main?.visibleFrame
+            ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let frame = Self.popoverFrame(
+            buttonRect: buttonRect,
+            panelSize: NSSize(width: 280, height: initialHeight),
+            visibleFrame: visibleFrame
+        )
+        popoverAnchorTopY = frame.maxY
+
+        let panel = StatusMenuPanel(
+            contentRect: frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .popUpMenu
+        panel.isMovable = false
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.transient, .moveToActiveSpace, .ignoresCycle]
+        panel.contentView = visualEffectView
+        panel.makeKeyAndOrderFront(nil)
+
+        popoverPanel = panel
         installEventMonitors()
+    }
+
+    private func resizePopover(toHeight rawHeight: CGFloat) {
+        guard let panel = popoverPanel, rawHeight > 0 else { return }
+        let height = ceil(rawHeight)
+        guard abs(panel.frame.height - height) > 0.5 else { return }
+        panel.setFrame(
+            NSRect(x: panel.frame.minX, y: popoverAnchorTopY - height, width: 280, height: height),
+            display: true
+        )
     }
 
     func closePopover() {
         removeEventMonitors()
-        if popover?.isShown == true {
-            popover?.performClose(nil)
-        }
-        popover?.contentViewController = nil
-        popover = nil
-    }
-
-    func popoverDidClose(_ notification: Notification) {
-        removeEventMonitors()
-        popover?.contentViewController = nil
-        popover = nil
+        popoverPanel?.orderOut(nil)
+        popoverPanel?.contentView = nil
+        popoverPanel = nil
     }
 
     private func installEventMonitors() {
@@ -177,8 +247,18 @@ final class StatusItemController: NSObject, NSMenuDelegate, NSPopoverDelegate {
                 self?.closePopover()
             }
         }
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] event in
+            guard let self, let panel = self.popoverPanel else { return event }
+            let buttonWindow = self.statusItem?.button?.window
+            if event.window !== panel && event.window !== buttonWindow {
+                self.closePopover()
+            }
+            return event
+        }
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, self.popover?.isShown == true else { return event }
+            guard let self, self.popoverPanel?.isVisible == true else { return event }
             if event.keyCode == 53 { // Escape
                 self.closePopover()
                 return nil
@@ -204,6 +284,10 @@ final class StatusItemController: NSObject, NSMenuDelegate, NSPopoverDelegate {
         if let globalClickMonitor {
             NSEvent.removeMonitor(globalClickMonitor)
             self.globalClickMonitor = nil
+        }
+        if let localClickMonitor {
+            NSEvent.removeMonitor(localClickMonitor)
+            self.localClickMonitor = nil
         }
         if let localKeyMonitor {
             NSEvent.removeMonitor(localKeyMonitor)
