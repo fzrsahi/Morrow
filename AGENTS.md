@@ -32,4 +32,4 @@ The long-form docs in `.agents/docs/` are deliberately not auto-loaded. They hol
 - Commit as `feat(#<id>): ...` or `fix(#<id>): ...`. A PR body needs Summary, Evidence, and Merge Danger.
 - Run `./scripts/ci/verify-local.sh` before committing or pushing. Do not use CI as a trial-and-error environment.
 - Request changes only for a concrete code or behaviour defect. Missing paperwork is a note; approve with the note when the code is correct.
-- After implementing code, add a dated entry to `.agents/memory/YYYY-MM-DD.md` with what landed, where, how it was verified, what is left open, and why. Read the index first. Keep older entries and mark later changes `Superseded on YYYY-MM-DD`. Write all docs in English.
+- After implementing code, add a dated entry to `.agents/memory/YYYY-MM-DD.md` with what landed, where, how it was verified, what is left open, and why. Do NOT hand-edit `.agents/memory/memory.md`: it is generated from the dated files. Run `./scripts/ci/memory-index.sh` to regenerate the index before committing. Read the index first. Keep older entries and mark later changes `Superseded on YYYY-MM-DD`. Write all docs in English.
