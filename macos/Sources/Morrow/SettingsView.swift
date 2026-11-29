@@ -142,7 +142,6 @@ struct SettingsView: View {
                 }
             }
         }
-        .toolbar(removing: .sidebarToggle)
     }
 }
 
