@@ -110,6 +110,18 @@ final class IdleMascotTests: XCTestCase {
         XCTAssertEqual(StatusItemController.currentTheme(defaults: suite), .pixel)
     }
 
+    func testPixelAppIconRenders256ptTomoWithTransparentCorners() throws {
+        let pixelIcon = SettingsWindowController.appIcon(for: .pixel)
+        XCTAssertEqual(pixelIcon.size, NSSize(width: 256, height: 256))
+        let cg = try XCTUnwrap(pixelIcon.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let cov = tomoCoverage(cg)
+        XCTAssertGreaterThan(cov.opaque, 10_000)
+        XCTAssertGreaterThan(cov.shell, 2_000)
+        XCTAssertGreaterThan(cov.screen, 1_000)
+        XCTAssertGreaterThan(cov.cyan, 150)
+        XCTAssertTrue(cov.cornerAlpha.allSatisfy { $0 <= 16 })
+    }
+
     /// Default behaviour stays intact: agents on keeps the configured idle mascot.
     func testAgentsEnabledUsesConfiguredIdleMascot() throws {
         let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))

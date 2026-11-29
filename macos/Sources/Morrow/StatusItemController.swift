@@ -49,7 +49,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         themeObservation = UserDefaults.standard.observe(
             \.islandUITheme, options: [.new]
         ) { [weak self] _, _ in
-            Task { @MainActor in self?.syncMenuBarIcon() }
+            Task { @MainActor in self?.syncThemeIcons() }
         }
     }
 
@@ -57,18 +57,22 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         showStatusItem()
     }
 
-    private func syncMenuBarIcon() {
-        statusItem?.button?.image = Self.menuBarIcon(theme: Self.currentTheme())
+    private func syncThemeIcons() {
+        let theme = Self.currentTheme()
+        statusItem?.button?.image = Self.menuBarIcon(theme: theme)
+        NSApp.applicationIconImage = SettingsWindowController.appIcon(for: theme)
     }
 
     private func showStatusItem() {
         if statusItem == nil {
             let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            let theme = Self.currentTheme()
             if let button = item.button {
-                button.image = Self.menuBarIcon(theme: Self.currentTheme())
+                button.image = Self.menuBarIcon(theme: theme)
                 button.imageScaling = .scaleProportionallyDown
                 button.toolTip = "Morrow"
             }
+            NSApp.applicationIconImage = SettingsWindowController.appIcon(for: theme)
             item.menu = menu
             statusItem = item
         }

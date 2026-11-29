@@ -26,23 +26,6 @@
     <clipPath id="sq-clip">
       <rect x="100" y="100" width="824" height="824" rx="185"/>
     </clipPath>
-    <filter id="shell-shadow" x="-15%" y="-15%" width="130%" height="140%">
-      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#03050C" flood-opacity="0.72"/>
-    </filter>
-    <filter id="face-glow" x="-30%" y="-30%" width="160%" height="160%">
-      <feGaussianBlur stdDeviation="7" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <filter id="led-glow" x="-80%" y="-80%" width="260%" height="260%">
-      <feGaussianBlur stdDeviation="6" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
   </defs>
 
   <!-- macOS squircle backdrop -->
@@ -51,23 +34,30 @@
   <g clip-path="url(#sq-clip)">
     <circle cx="512" cy="512" r="370" fill="url(#halo)"/>
 
+    <!-- Layered soft shell shadow (filter-free for GitHub SVG sanitizer) -->
+    <rect x="218" y="258" width="588" height="536" rx="148" fill="#03050C" opacity="0.35"/>
+
     <!-- Tactile side button nubs -->
     <rect x="190" y="446" width="42" height="112" rx="21" fill="#6C7BFF"/>
     <rect x="792" y="446" width="42" height="112" rx="21" fill="#6C7BFF"/>
 
     <!-- Pocket-monitor shell -->
-    <g filter="url(#shell-shadow)">
-      <rect x="218" y="244" width="588" height="536" rx="148" fill="url(#shell)"/>
-    </g>
+    <rect x="218" y="244" width="588" height="536" rx="148" fill="url(#shell)"/>
 
-    <!-- Top warm dawn status LED -->
-    <circle cx="512" cy="298" r="16" fill="#FFE29A" filter="url(#led-glow)"/>
+    <!-- Top warm dawn status LED with layered halo -->
+    <circle cx="512" cy="298" r="24" fill="#FFE29A" opacity="0.28"/>
+    <circle cx="512" cy="298" r="16" fill="#FFE29A"/>
 
     <!-- Glossy pitch-black Dynamic Island screen -->
     <rect x="282" y="342" width="460" height="316" rx="96" fill="url(#screen)" stroke="#7DD3FC" stroke-opacity="0.42" stroke-width="4"/>
 
-    <!-- Glowing cyan ^ ‿ ^ face -->
-    <g filter="url(#face-glow)" fill="none" stroke="#A5ECFF" stroke-linecap="round">
+    <!-- Glowing cyan ^ ‿ ^ face with layered halo strokes -->
+    <g fill="none" stroke="#7DD3FC" stroke-linecap="round" opacity="0.28">
+      <path d="M 374 486 Q 409 432 444 486" stroke-width="32"/>
+      <path d="M 580 486 Q 615 432 650 486" stroke-width="32"/>
+      <path d="M 454 552 Q 512 604 570 552" stroke-width="30"/>
+    </g>
+    <g fill="none" stroke="#A5ECFF" stroke-linecap="round">
       <path d="M 374 486 Q 409 432 444 486" stroke-width="20"/>
       <path d="M 580 486 Q 615 432 650 486" stroke-width="20"/>
       <path d="M 454 552 Q 512 604 570 552" stroke-width="18"/>

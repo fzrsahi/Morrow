@@ -19,8 +19,8 @@ class SettingsWindowController {
     func show() {
         // Switch to regular activation policy so the window can receive focus
         NSApp.setActivationPolicy(.regular)
-        // Use the actual bundle app icon so Dock matches the packaged asset catalog icon.
-        NSApp.applicationIconImage = Self.bundleAppIcon()
+        // Use the theme-appropriate app icon so Dock & ⌘Tab match the user's UI theme.
+        NSApp.applicationIconImage = Self.appIcon(for: StatusItemController.currentTheme())
 
         if let window = window {
             window.makeKeyAndOrderFront(nil)
@@ -76,6 +76,85 @@ class SettingsWindowController {
     static func bundleAppIcon() -> NSImage {
         let image = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
         image.size = NSSize(width: 256, height: 256)
+        return image
+    }
+
+    static func appIcon(for theme: IslandUITheme) -> NSImage {
+        switch theme {
+        case .modern:
+            return bundleAppIcon()
+        case .pixel:
+            return pixelAppIcon()
+        }
+    }
+
+    /// Crisp 256×256 16-bit Pixel Tomo icon for Dock / ⌘Tab when `islandUITheme == .pixel`.
+    static func pixelAppIcon() -> NSImage {
+        let size = NSSize(width: 256, height: 256)
+        let image = NSImage(size: size, flipped: true) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            ctx.setShouldAntialias(false)
+
+            let unit: CGFloat = 9.0
+            let ox: CGFloat = 2.0
+            let oy: CGFloat = 2.0
+
+            func fill(_ gx: Int, _ gy: Int, _ gw: Int, _ gh: Int, _ color: NSColor) {
+                color.setFill()
+                NSRect(
+                    x: ox + CGFloat(gx) * unit,
+                    y: oy + CGFloat(gy) * unit,
+                    width: CGFloat(gw) * unit,
+                    height: CGFloat(gh) * unit
+                ).fill()
+            }
+
+            let bgTop = NSColor(srgbRed: 13 / 255, green: 17 / 255, blue: 30 / 255, alpha: 1)
+            let bgBot = NSColor(srgbRed: 26 / 255, green: 34 / 255, blue: 58 / 255, alpha: 1)
+            let border = NSColor(srgbRed: 125 / 255, green: 211 / 255, blue: 252 / 255, alpha: 1)
+            let indigo = NSColor(srgbRed: 82 / 255, green: 100 / 255, blue: 232 / 255, alpha: 1)
+            let white = NSColor.white
+            let silver = NSColor(srgbRed: 226 / 255, green: 232 / 255, blue: 240 / 255, alpha: 1)
+            let bevel = NSColor(srgbRed: 148 / 255, green: 163 / 255, blue: 184 / 255, alpha: 1)
+            let led = NSColor(srgbRed: 1, green: 226 / 255, blue: 154 / 255, alpha: 1)
+            let screen = NSColor(srgbRed: 8 / 255, green: 11 / 255, blue: 20 / 255, alpha: 1)
+            let cyan = NSColor(srgbRed: 155 / 255, green: 233 / 255, blue: 245 / 255, alpha: 1)
+
+            // 28×28 stepped pixel squircle
+            for y in 0..<28 {
+                for x in 0..<28 {
+                    let dx = min(x, 27 - x)
+                    let dy = min(y, 27 - y)
+                    if dx + dy < 3 { continue }
+                    let c = (dx == 0 || dy == 0 || dx + dy == 3) ? border : (y < 14 ? bgTop : bgBot)
+                    fill(x, y, 1, 1, c)
+                }
+            }
+
+            // Tomo 16-bit handheld centered at (4, 4)
+            let px = 4, py = 4
+            fill(px + 1, py + 8, 2, 4, indigo)
+            fill(px + 17, py + 8, 2, 4, indigo)
+            fill(px + 4, py + 3, 12, 1, white)
+            fill(px + 3, py + 4, 14, 12, silver)
+            fill(px + 4, py + 16, 12, 1, bevel)
+            fill(px + 3, py + 4, 1, 12, bevel)
+            fill(px + 16, py + 4, 1, 12, bevel)
+            fill(px + 9, py + 4, 2, 1, led)
+            fill(px + 5, py + 6, 10, 7, screen)
+
+            for (ex, ey) in [
+                (6, 9), (7, 8), (8, 9),
+                (11, 9), (12, 8), (13, 9),
+                (8, 11), (9, 12), (10, 12), (11, 11),
+            ] {
+                fill(px + ex, py + ey, 1, 1, cyan)
+            }
+            for cx in [7, 10, 12] {
+                fill(px + cx, py + 15, 1, 1, indigo)
+            }
+            return true
+        }
         return image
     }
 }

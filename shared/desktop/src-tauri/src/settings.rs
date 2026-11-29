@@ -110,6 +110,11 @@ pub fn settings_set(
 ) -> Result<bool, String> {
     let changed = settings::set(&site.paths.codeisland_dir, &key, &value)
         .map_err(|error| error.to_string())?;
+    if key == "theme" {
+        if let Some(theme) = value.as_str() {
+            crate::tray::sync_theme_icon(&app, theme);
+        }
+    }
     if let Ok(stored) = settings::load(&site.paths.codeisland_dir) {
         let _ = app.emit(SETTINGS_CHANGED_EVENT, stored);
     }
