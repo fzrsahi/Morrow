@@ -4,6 +4,7 @@
 //! Clicks outside the island land on the app underneath because the window
 //! is not there; no click-through API is used.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tauri::{
@@ -15,6 +16,10 @@ use crate::feed::Feed;
 use crate::position::{self, MonitorGeometry};
 
 pub const LABEL: &str = "island";
+
+/// One startup line when the webview has loaded enough of the frontend to call
+/// back into Rust. Without it, `panel show ok` only means the HWND exists.
+static FRONTEND_REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// The collapsed pill before the frontend has measured it, in logical
 /// pixels: about the macOS collapsed island on a screen without a notch
@@ -100,6 +105,9 @@ pub fn set_island_size(
     radii: Option<morrow_platform::panel::Radii>,
     shoulders: Option<i32>,
 ) -> Result<(), String> {
+    if !FRONTEND_REPORTED.swap(true, Ordering::Relaxed) {
+        crate::logfile::log("morrow: frontend reported island size");
+    }
     if !(width.is_finite() && height.is_finite() && width >= 1.0 && height >= 1.0) {
         return Err(format!("not an island size: {width}×{height}"));
     }
