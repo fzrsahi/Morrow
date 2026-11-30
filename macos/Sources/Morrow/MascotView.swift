@@ -80,7 +80,7 @@ struct MascotView: View {
                 MechaMascotView(status: status, size: size)
             case "ghost", "pacman":
                 GhostMascotView(status: status, size: size)
-            case IdleMascotSource.morrow:
+            case IdleMascotSource.morrow, "tomo":
                 MorrowIdleMascotView(status: status, size: size)
             default:
                 ClawdView(status: status, size: size)

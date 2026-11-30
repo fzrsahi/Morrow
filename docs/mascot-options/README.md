@@ -1,23 +1,25 @@
-# Morrow mascot options
+# Morrow mascot & brand mark
 
-The idle mascot renders at **20 pt** in the collapsed pill, so it is drawn as vector `Canvas` paths and stays crisp at every scale. Preview renders were reviewed in chat during the design pass but are intentionally not stored in this repository.
+The idle mascot renders at **20 pt** in the collapsed pill, so it is drawn as vector `Canvas` paths and stays crisp at every scale. Preview renders were reviewed in GitHub Issue `#485` and are intentionally not stored in this repository.
 
-## Chosen: Lumen
+## Chosen: Tomo (`#485`)
 
-Lumen is one character with two renderings, selected by the existing `islandUITheme` AppStorage key:
+**Tomo** (Concept #6, *Pocket Notch Buddy*) is Morrow's unified brand mark and dual-mode mascot, selected by the team on `#485`. It adapts automatically to the `islandUITheme` AppStorage key across both the collapsed notch and the macOS menu bar (`StatusItemController.menuBarIcon(theme:)`):
 
 | Theme | Drawing | Finish |
 |---|---|---|
-| Modern | `MorrowIdleMascotView.drawModern` | Smooth indigo → blue gradient body, glass highlight, rounded glowing cyan eyes, antenna. |
-| Pixel | `MorrowIdleMascotView.drawPixel` | Hard-stepped 16-bit blocks, limited blue/cyan palette, square eyes, pixel antenna. |
+| Modern | `MorrowIdleMascotView.drawModern` | Porcelain silver-blue → indigo pocket shell, side nubs, warm dawn top LED, glossy Dynamic Island screen, glowing cyan `^ ‿ ^` face. |
+| Pixel | `MorrowIdleMascotView.drawPixel` | Stepped 16-bit handheld bevels, indigo side blocks, gold LED pixel, pitch-black CRT screen, crisp pixel `^ ‿ ^` face. |
 
-Same silhouette and same eyes in two finishes; flipping the setting switches both instantly. Neither drawing includes the dark preview backdrop. Both keep the slow blink and bob on `MascotTimeline`, and `IdleMascotSource.resolved` still decides when the mascot appears.
+Both finishes keep the slow blink and bob on `MascotTimeline` without drawing any dark preview backdrop, and `IdleMascotSource.resolved` still decides when the mascot appears.
 
-## Rejected options
+## Historical & rejected options
 
-- **Pip**, dawn songbird — rejected by the user.
-- **Nori**, notch cat — rejected by the user.
-- **Sprout**, morning leaf — not chosen; the leaf silhouette reads weakly at 20 pt.
-- **Ollo**, little owl — not chosen; two face disks are busy at 20 pt.
+- **Lumen** (`#44`, PR `#416`) — previous dawn signal companion, superseded by **Tomo** in `#485`.
+- **Pip**, dawn songbird — rejected during `#44`.
+- **Nori**, notch cat — rejected during `#44`.
+- **Sprout**, morning leaf — not chosen during `#44`.
+- **Ollo**, little owl — not chosen during `#44`.
+- **Lumen Pro, Moro, Kibo, Fenne, Axo, Tako, Kuma** — evaluated alongside Tomo in `#485`.
 
 This file is the text record of that decision, not a set of image assets.

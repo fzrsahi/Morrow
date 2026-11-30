@@ -53,8 +53,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
         ProcessInfo.processInfo.disableAutomaticTermination("CodeIsland must stay running")
         ProcessInfo.processInfo.disableSuddenTermination()
-        // Pre-set app icon so Dock/menu bar use the packaged bundle icon.
-        NSApp.applicationIconImage = SettingsWindowController.bundleAppIcon()
+        // Pre-set app icon so Dock/menu bar match the user's selected UI theme.
+        SettingsWindowController.applyDockIcon(for: StatusItemController.currentTheme())
         SettingsWindowController.shared.appState = appState
         StatusItemController.shared.appState = appState
         StatusItemController.shared.startObserving()

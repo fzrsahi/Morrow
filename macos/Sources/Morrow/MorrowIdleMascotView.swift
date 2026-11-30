@@ -1,35 +1,62 @@
 import SwiftUI
 
-/// The idle notch mascot for #44. Agents may be switched off for non-agentic
-/// users; the app still needs a living mark in the notch, so this draws Lumen,
-/// the dawn signal companion, from the two `docs/mascot-options/lumen-*.svg`
-/// vectors. The SVGs' dark preview background is not drawn. The existing
-/// `islandUITheme` key picks the smooth Modern finish or the blocky Pixel one;
-/// both keep a slow blink and bob on `MascotTimeline`.
+/// The idle & official notch mascot for #44 / #485.
+/// Draws **Tomo**, Morrow's dual-mode pocket notch buddy, in both smooth Modern
+/// and 16-bit Pixel finishes selected by `islandUITheme`.
+/// Uses a dedicated standby expression cycle on `MascotTimeline(interval: 0.12)`
+/// so `MascotAnimationGate` freezes it cleanly at the `t = 0` `^ ‿ ^` pose
+/// when the collapsed notch is settled.
 struct MorrowIdleMascotView: View {
-    let status: MascotAgentStatus
+    var status: MascotAgentStatus = .idle
     var size: CGFloat = 27
     @AppStorage(SettingsKey.islandUITheme) private var islandUITheme = SettingsDefaults.islandUITheme
 
     private var isPixel: Bool { islandUITheme == IslandUITheme.pixel.rawValue }
 
-    // Modern palette: indigo → blue body, glass edge and rounded glowing eyes.
-    private static let bodyTop = Color(red: 143 / 255, green: 216 / 255, blue: 1)
-    private static let bodyBottom = Color(red: 108 / 255, green: 123 / 255, blue: 1)
-    private static let antennaDot = Color(red: 188 / 255, green: 235 / 255, blue: 1)
-    private static let modernEye = Color(red: 143 / 255, green: 216 / 255, blue: 1)
-    private static let modernScreen = Color(red: 22 / 255, green: 27 / 255, blue: 58 / 255)
+    // Modern palette: porcelain silver-blue → indigo shell, dark Dynamic Island screen, glowing cyan face.
+    private static let shellTop = Color(red: 241 / 255, green: 245 / 255, blue: 249 / 255)
+    private static let shellMid = Color(red: 203 / 255, green: 213 / 255, blue: 225 / 255)
+    private static let shellBottom = Color(red: 148 / 255, green: 163 / 255, blue: 248 / 255)
+    private static let modernNub = Color(red: 108 / 255, green: 123 / 255, blue: 1)
+    private static let modernLed = Color(red: 1, green: 226 / 255, blue: 154 / 255)
+    private static let modernScreenTop = Color(red: 8 / 255, green: 11 / 255, blue: 20 / 255)
+    private static let modernScreenBottom = Color(red: 18 / 255, green: 24 / 255, blue: 44 / 255)
+    private static let modernScreenRim = Color(red: 125 / 255, green: 211 / 255, blue: 252 / 255)
+    private static let modernFace = Color(red: 165 / 255, green: 236 / 255, blue: 1)
 
-    // Pixel palette: hard 16-bit steps in blue with cyan accents.
-    private static let pixelBody = Color(red: 58 / 255, green: 111 / 255, blue: 191 / 255)
-    private static let pixelBodyShade = Color(red: 42 / 255, green: 82 / 255, blue: 150 / 255)
-    private static let pixelScreen = Color(red: 16 / 255, green: 20 / 255, blue: 38 / 255)
-    private static let pixelScreenInset = Color(red: 24 / 255, green: 32 / 255, blue: 67 / 255)
-    private static let pixelCyan = Color(red: 90 / 255, green: 209 / 255, blue: 230 / 255)
-    private static let pixelCyanLight = Color(red: 155 / 255, green: 233 / 255, blue: 245 / 255)
+    // Pixel palette: hard 16-bit handheld bevels, pitch-black CRT screen, crisp cyan face.
+    private static let pixelWhite = Color.white
+    private static let pixelSilver = Color(red: 226 / 255, green: 232 / 255, blue: 240 / 255)
+    private static let pixelBevel = Color(red: 148 / 255, green: 163 / 255, blue: 184 / 255)
+    private static let pixelIndigo = Color(red: 82 / 255, green: 100 / 255, blue: 232 / 255)
+    private static let pixelLed = Color(red: 1, green: 226 / 255, blue: 154 / 255)
+    private static let pixelScreen = Color(red: 8 / 255, green: 11 / 255, blue: 20 / 255)
+    private static let pixelCyan = Color(red: 155 / 255, green: 233 / 255, blue: 245 / 255)
+
+    private enum IdleExpression {
+        case happy
+        case blink
+        case glanceLeft
+        case glanceRight
+        case wink
+
+        static func at(_ t: Double) -> IdleExpression {
+            let phase = (t.truncatingRemainder(dividingBy: 8.0) + 8.0).truncatingRemainder(dividingBy: 8.0)
+            switch phase {
+            case 0.00..<1.30: return .happy
+            case 1.30..<1.48: return .blink
+            case 1.48..<2.50: return .happy
+            case 2.50..<3.35: return .glanceLeft
+            case 3.35..<4.20: return .glanceRight
+            case 4.20..<5.60: return .happy
+            case 5.60..<6.08: return .wink
+            default: return .happy
+            }
+        }
+    }
 
     var body: some View {
-        MascotTimeline(interval: 0.1) { t in
+        MascotTimeline(interval: 0.12) { t in
             Canvas { context, canvasSize in
                 if self.isPixel {
                     self.drawPixel(context: &context, canvasSize: canvasSize, t: t)
@@ -41,12 +68,12 @@ struct MorrowIdleMascotView: View {
         .frame(width: size, height: size)
     }
 
-    // MARK: - Modern: rounded body, glass highlight and soft glow
+    // MARK: - Modern: porcelain pocket shell, Dynamic Island screen and standby cyan face
 
     private func drawModern(context: inout GraphicsContext, canvasSize: CGSize, t: Double) {
         let scale = min(canvasSize.width, canvasSize.height) / 64
-        let bob = sin(t * 2.4) * 0.5 * scale
-        let blink = t.truncatingRemainder(dividingBy: 3.6) < 0.16
+        let bob = sin(t * 2.4) * 0.55 * scale
+        let expression = IdleExpression.at(t)
 
         func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: x * scale, y: y * scale + bob)
@@ -55,107 +82,179 @@ struct MorrowIdleMascotView: View {
             CGRect(x: x * scale, y: y * scale + bob, width: w * scale, height: h * scale)
         }
 
-        // Signal antenna: M32 12 L32 5, circle cx=32 cy=4 r=2.4
-        var antenna = Path()
-        antenna.move(to: point(32, 12))
-        antenna.addLine(to: point(32, 5))
-        context.stroke(
-            antenna,
-            with: .color(Self.modernEye),
-            style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round)
-        )
-        context.fill(Path(ellipseIn: rect(29.6, 1.6, 4.8, 4.8)), with: .color(Self.antennaDot))
-
-        // Soft outer glow: circle cx=32 cy=35 r=21, opacity 0.16
+        // Tactile indigo side button nubs
         context.fill(
-            Path(ellipseIn: rect(11, 14, 42, 42)),
-            with: .color(Self.bodyBottom.opacity(0.16))
+            Path(roundedRect: rect(5, 24, 5, 14), cornerRadius: 2.5 * scale, style: .continuous),
+            with: .color(Self.modernNub)
+        )
+        context.fill(
+            Path(roundedRect: rect(54, 24, 5, 14), cornerRadius: 2.5 * scale, style: .continuous),
+            with: .color(Self.modernNub)
         )
 
-        // Body: rounded rect x=13 y=18 w=38 h=34 rx=15, indigo → blue
+        // Rounded porcelain silver-blue → indigo shell
         context.fill(
-            Path(roundedRect: rect(13, 18, 38, 34), cornerRadius: 15 * scale, style: .continuous),
+            Path(roundedRect: rect(9, 8, 46, 48), cornerRadius: 12 * scale, style: .continuous),
             with: .linearGradient(
-                Gradient(colors: [Self.bodyTop, Self.bodyBottom]),
-                startPoint: point(0, 18),
-                endPoint: point(0, 52)
+                Gradient(stops: [
+                    .init(color: Self.shellTop, location: 0.0),
+                    .init(color: Self.shellMid, location: 0.65),
+                    .init(color: Self.shellBottom, location: 1.0),
+                ]),
+                startPoint: point(32, 8),
+                endPoint: point(32, 56)
             )
         )
 
-        // Glass highlight: M18 26 Q20 20 28 19, opacity 0.45
-        var glass = Path()
-        glass.move(to: point(18, 26))
-        glass.addQuadCurve(to: point(28, 19), control: point(20, 20))
-        context.stroke(
-            glass,
-            with: .color(Color.white.opacity(0.45)),
-            style: StrokeStyle(lineWidth: 2 * scale, lineCap: .round)
-        )
-
-        // Screen face: x=20 y=27 w=24 h=16 rx=8
+        // Top warm-gold LED with gentle standby breathing (1.0 at t = 0)
+        let ledOpacity = 0.82 + 0.18 * cos(t * 2.4)
         context.fill(
-            Path(roundedRect: rect(20, 27, 24, 16), cornerRadius: 8 * scale, style: .continuous),
-            with: .color(Self.modernScreen)
+            Path(ellipseIn: rect(32 - 2.2, 13 - 2.2, 4.4, 4.4)),
+            with: .color(Self.modernLed.opacity(ledOpacity))
         )
 
-        // Glowing eyes: x=25/35 y=32 w=4 h=6 rx=2; blink flattens them.
-        let eyeHeight: CGFloat = blink ? 1.2 : 6
-        let eyeTop = 35 - eyeHeight / 2
-        for x in [25, 35] {
-            context.fill(
-                Path(roundedRect: rect(CGFloat(x), eyeTop, 4, eyeHeight),
-                     cornerRadius: min(2, eyeHeight / 2) * scale, style: .continuous),
-                with: .color(Self.modernEye)
+        // Inset glossy dark Dynamic Island screen
+        let screenPath = Path(roundedRect: rect(15, 18, 34, 25), cornerRadius: 7.5 * scale, style: .continuous)
+        context.fill(
+            screenPath,
+            with: .linearGradient(
+                Gradient(colors: [Self.modernScreenTop, Self.modernScreenBottom]),
+                startPoint: point(32, 18),
+                endPoint: point(32, 43)
             )
+        )
+        context.stroke(screenPath, with: .color(Self.modernScreenRim.opacity(0.45)), lineWidth: 0.9 * scale)
+
+        // Standby cyan face
+        let faceStyle = StrokeStyle(lineWidth: 2.4 * scale, lineCap: .round, lineJoin: .round)
+
+        func strokeCurveEye(x1: CGFloat, x2: CGFloat, cx: CGFloat) {
+            var eye = Path()
+            eye.move(to: point(x1, 30.5))
+            eye.addQuadCurve(to: point(x2, 30.5), control: point(cx, 25.5))
+            context.stroke(eye, with: .color(Self.modernFace), style: faceStyle)
         }
 
-        // Tiny smile: M29 40 Q32 42 35 40
-        var smile = Path()
-        smile.move(to: point(29, 40))
-        smile.addQuadCurve(to: point(35, 40), control: point(32, 42))
-        context.stroke(
-            smile,
-            with: .color(Self.modernEye.opacity(0.8)),
-            style: StrokeStyle(lineWidth: 1.2 * scale, lineCap: .round)
-        )
+        func strokeFlatEye(x1: CGFloat, x2: CGFloat) {
+            var dash = Path()
+            dash.move(to: point(x1, 29.5))
+            dash.addLine(to: point(x2, 29.5))
+            context.stroke(dash, with: .color(Self.modernFace), style: faceStyle)
+        }
+
+        func strokeSmile(shiftX: CGFloat = 0) {
+            let halfSpan: CGFloat = shiftX == 0 ? 5.0 : 4.5
+            let controlY: CGFloat = shiftX == 0 ? 40.0 : 39.2
+            var smile = Path()
+            smile.move(to: point(32 - halfSpan + shiftX, 36))
+            smile.addQuadCurve(to: point(32 + halfSpan + shiftX, 36), control: point(32 + shiftX, controlY))
+            context.stroke(smile, with: .color(Self.modernFace), style: faceStyle)
+        }
+
+        switch expression {
+        case .happy:
+            strokeCurveEye(x1: 21, x2: 28, cx: 24.5)
+            strokeCurveEye(x1: 36, x2: 43, cx: 39.5)
+            strokeSmile()
+        case .blink:
+            strokeFlatEye(x1: 21, x2: 28)
+            strokeFlatEye(x1: 36, x2: 43)
+            strokeSmile()
+        case .glanceLeft, .glanceRight:
+            let gx: CGFloat = expression == .glanceLeft ? -1.7 : 1.7
+            for cx in [24.5 + gx, 39.5 + gx] {
+                context.fill(
+                    Path(ellipseIn: rect(cx - 2.2, 29.2 - 2.2, 4.4, 4.4)),
+                    with: .color(Self.modernFace)
+                )
+            }
+            strokeSmile(shiftX: gx * 0.6)
+        case .wink:
+            strokeCurveEye(x1: 21, x2: 28, cx: 24.5)
+            strokeFlatEye(x1: 36, x2: 43)
+            strokeSmile()
+        }
+
+        // Three symmetric chin dots
+        for cx in [26.0, 32.0, 38.0] {
+            context.fill(
+                Path(ellipseIn: rect(cx - 1.5, 49.5 - 1.5, 3.0, 3.0)),
+                with: .color(Self.modernNub.opacity(0.65))
+            )
+        }
     }
 
-    // MARK: - Pixel: hard-stepped body, inset screen and square eyes
+    // MARK: - Pixel: 16-bit stepped handheld shell, black CRT screen and standby pixel face
 
     private func drawPixel(context: inout GraphicsContext, canvasSize: CGSize, t: Double) {
-        let scale = min(canvasSize.width, canvasSize.height) / 64
-        let bob = sin(t * 2.4) * 0.5 * scale
-        let blink = t.truncatingRemainder(dividingBy: 3.6) < 0.16
+        let unit = min(canvasSize.width, canvasSize.height) / 20
+        let bob = sin(t * 2.4) * 0.16 * unit
+        let expression = IdleExpression.at(t)
 
-        func fill(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
-            let tile = CGRect(x: x * scale, y: y * scale + bob,
-                              width: w * scale, height: h * scale)
+        func fill(_ gx: CGFloat, _ gy: CGFloat, _ gw: CGFloat, _ gh: CGFloat, _ color: Color) {
+            let tile = CGRect(
+                x: gx * unit,
+                y: gy * unit + bob,
+                width: gw * unit,
+                height: gh * unit
+            )
             context.fill(Path(tile), with: .color(color))
         }
 
-        // 16-bit antenna
-        fill(30, 4, 4, 12, Self.pixelCyan)
-        fill(28, 2, 8, 6, Self.pixelCyanLight)
+        // Side button blocks
+        fill(1, 8, 2, 4, Self.pixelIndigo)
+        fill(17, 8, 2, 4, Self.pixelIndigo)
 
-        // Chunky body with hard steps and shaded edges
-        fill(16, 16, 32, 4, Self.pixelBody)
-        fill(12, 20, 40, 30, Self.pixelBody)
-        fill(16, 50, 32, 4, Self.pixelBody)
-        fill(12, 20, 4, 30, Self.pixelBodyShade)
-        fill(48, 20, 4, 30, Self.pixelBodyShade)
+        // Stepped 16-bit handheld shell
+        fill(4, 3, 12, 1, Self.pixelWhite)
+        fill(3, 4, 14, 12, Self.pixelSilver)
+        fill(4, 16, 12, 1, Self.pixelBevel)
+        fill(3, 4, 1, 12, Self.pixelBevel)
+        fill(16, 4, 1, 12, Self.pixelBevel)
 
-        // Inset screen
-        fill(20, 26, 24, 18, Self.pixelScreen)
-        fill(22, 28, 20, 14, Self.pixelScreenInset)
+        // Top warm-gold LED pixel (1.0 at t = 0)
+        let ledOpacity = 0.82 + 0.18 * cos(t * 2.4)
+        fill(9, 4, 2, 1, Self.pixelLed.opacity(ledOpacity))
 
-        // Square pixel eyes: blink folds them into single rows
-        let eyeHeight: CGFloat = blink ? 2 : 8
-        let eyeTop: CGFloat = blink ? 34 : 31
-        fill(25, eyeTop, 5, eyeHeight, Self.pixelCyan)
-        fill(35, eyeTop, 5, eyeHeight, Self.pixelCyan)
+        // Pitch-black square CRT screen
+        fill(5, 6, 10, 7, Self.pixelScreen)
 
-        // Pixel grin
-        fill(28, 41, 9, 2, Self.pixelCyanLight)
+        func fillCaretEye(startX: CGFloat) {
+            fill(startX, 9, 1, 1, Self.pixelCyan)
+            fill(startX + 1, 8, 1, 1, Self.pixelCyan)
+            fill(startX + 2, 9, 1, 1, Self.pixelCyan)
+        }
+
+        func fillSmile(shiftX: CGFloat = 0) {
+            fill(8 + shiftX, 11, 1, 1, Self.pixelCyan)
+            fill(9 + shiftX, 12, 2, 1, Self.pixelCyan)
+            fill(11 + shiftX, 11, 1, 1, Self.pixelCyan)
+        }
+
+        switch expression {
+        case .happy:
+            fillCaretEye(startX: 6)
+            fillCaretEye(startX: 11)
+            fillSmile()
+        case .blink:
+            fill(6, 9, 3, 1, Self.pixelCyan)
+            fill(11, 9, 3, 1, Self.pixelCyan)
+            fillSmile()
+        case .glanceLeft, .glanceRight:
+            let gx: CGFloat = expression == .glanceLeft ? -1 : 1
+            fill(7 + gx, 8, 2, 2, Self.pixelCyan)
+            fill(11 + gx, 8, 2, 2, Self.pixelCyan)
+            fillSmile(shiftX: gx)
+        case .wink:
+            fillCaretEye(startX: 6)
+            fill(11, 9, 3, 1, Self.pixelCyan)
+            fillSmile()
+        }
+
+        // 3 symmetric chin dot pixels
+        for cx in [6, 9, 12] {
+            fill(CGFloat(cx), 14, 2, 1, Self.pixelIndigo)
+        }
     }
 }
 

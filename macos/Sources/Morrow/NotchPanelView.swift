@@ -336,6 +336,9 @@ struct NotchPanelView: View {
         return notchHeight
     }
     private var collapsedMascotSource: String {
+        if appState.status == .idle && !isThinking {
+            return IdleMascotSource.resolved(agentsEnabled: agentsEnabled, defaultSource: settingsDefaultSource)
+        }
         if let sid = appState.rotatingSessionId ?? appState.activeSessionId ?? appState.sessions.keys.sorted().first,
            let session = appState.sessions[sid] {
             let src = session.mascotSource.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2542,6 +2545,9 @@ private struct CompactLeftWing: View {
         return nil
     }
     private var displaySource: String {
+        if displayStatus == .idle && !isThinking && shownTool == nil {
+            return IdleMascotSource.resolved(agentsEnabled: agentsEnabled, defaultSource: settingsDefaultSource)
+        }
         // Prefer mascotSource so a Cursor/Codex session with empty hook source
         // still resolves via termBundleId instead of falling through to Clawd.
         if let s = displaySession {
@@ -2552,9 +2558,6 @@ private struct CompactLeftWing: View {
             if !s.source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 return s.source
             }
-        }
-        if displayStatus == .idle && !isThinking && shownTool == nil {
-            return IdleMascotSource.resolved(agentsEnabled: agentsEnabled, defaultSource: settingsDefaultSource)
         }
         return appState.primarySource
     }
