@@ -2,6 +2,24 @@ import SwiftUI
 import MorrowCore
 import AppKit
 
+// MARK: - Music HUD Theme resolution
+
+/// The Music HUD Theme picker is the dedicated setting for the HUD. A valid
+/// value from it wins; an unset or unknown raw value (no picker choice yet)
+/// falls back to the Island UI Theme so existing installs keep their finish.
+public enum MusicHUDThemeResolver {
+    public static func isModern(musicHUDTheme: String?, islandUITheme: String?) -> Bool {
+        if let raw = musicHUDTheme, let theme = MusicHUDTheme(rawValue: raw) {
+            return theme == .modernClean
+        }
+        return islandUITheme == IslandUITheme.modern.rawValue
+    }
+
+    public static func isRetro(musicHUDTheme: String?, islandUITheme: String?) -> Bool {
+        !isModern(musicHUDTheme: musicHUDTheme, islandUITheme: islandUITheme)
+    }
+}
+
 // MARK: - Retro Spectrum Dynamic Palette (Color Theme as Base, Harmonious Gradient on Top)
 
 struct RetroSpectrumPalette: Equatable, Sendable {
@@ -498,7 +516,7 @@ struct CyberMusicWingView: View {
     var wingWidth: CGFloat = 0
     var maxContentWidth: CGFloat? = nil
     var mascotSize: CGFloat = 24
-    @AppStorage(SettingsKey.musicHUDTheme) private var musicHUDTheme = SettingsDefaults.musicHUDTheme
+    @AppStorage(SettingsKey.musicHUDTheme) private var musicHUDTheme = ""
     @AppStorage(SettingsKey.islandUITheme) private var islandUITheme = SettingsDefaults.islandUITheme
     @AppStorage(SettingsKey.musicHUDProgressColor) private var musicHUDProgressColor = SettingsDefaults.musicHUDProgressColor
     @AppStorage(SettingsKey.syncThemeWithAlbumArt) private var syncThemeWithAlbumArt = SettingsDefaults.syncThemeWithAlbumArt
@@ -528,9 +546,7 @@ struct CyberMusicWingView: View {
     }
 
     private var isModernClean: Bool {
-        if islandUITheme == IslandUITheme.modern.rawValue { return true }
-        if islandUITheme == IslandUITheme.pixel.rawValue { return false }
-        return musicHUDTheme == MusicHUDTheme.modernClean.rawValue
+        MusicHUDThemeResolver.isModern(musicHUDTheme: musicHUDTheme, islandUITheme: islandUITheme)
     }
 
     private var resolvedUpcomingFont: (font: Font, tracking: CGFloat) {
@@ -643,7 +659,7 @@ struct CyberMusicWingView: View {
             HStack(alignment: .center, spacing: 5) {
                 if !displayUpcoming.isEmpty {
                     ModernMarqueeText(
-                        text: (islandUITheme == IslandUITheme.pixel.rawValue || floatingLyricFontDesign == FloatingLyricFontDesign.pixel.rawValue) ? displayUpcoming.uppercased() : displayUpcoming,
+                        text: (!isModernClean || floatingLyricFontDesign == FloatingLyricFontDesign.pixel.rawValue) ? displayUpcoming.uppercased() : displayUpcoming,
                         font: fontInfo.font,
                         color: Color.white.opacity(0.72),
                         tracking: fontInfo.tracking,
@@ -748,15 +764,13 @@ struct CyberMusicWingView: View {
 struct CyberMusicMiniPeekBanner: View {
     @ObservedObject var nowPlaying: NowPlayingManager
     var onOpenFull: () -> Void
-    @AppStorage(SettingsKey.musicHUDTheme) private var musicHUDTheme = SettingsDefaults.musicHUDTheme
+    @AppStorage(SettingsKey.musicHUDTheme) private var musicHUDTheme = ""
     @AppStorage(SettingsKey.islandUITheme) private var islandUITheme = SettingsDefaults.islandUITheme
     @AppStorage(SettingsKey.musicHUDProgressColor) private var musicHUDProgressColor = SettingsDefaults.musicHUDProgressColor
     @AppStorage(SettingsKey.syncThemeWithAlbumArt) private var syncThemeWithAlbumArt = SettingsDefaults.syncThemeWithAlbumArt
 
     private var isModernClean: Bool {
-        if islandUITheme == IslandUITheme.modern.rawValue { return true }
-        if islandUITheme == IslandUITheme.pixel.rawValue { return false }
-        return musicHUDTheme == MusicHUDTheme.modernClean.rawValue
+        MusicHUDThemeResolver.isModern(musicHUDTheme: musicHUDTheme, islandUITheme: islandUITheme)
     }
 
     private var accentColor: Color {
@@ -2570,7 +2584,7 @@ struct KaraokeLyricLineView: View {
 struct CyberMusicHUDView: View {
     @ObservedObject var nowPlaying: NowPlayingManager
     var appState: AppState
-    @AppStorage(SettingsKey.musicHUDTheme) private var musicHUDTheme = SettingsDefaults.musicHUDTheme
+    @AppStorage(SettingsKey.musicHUDTheme) private var musicHUDTheme = ""
     @AppStorage(SettingsKey.islandUITheme) private var islandUITheme = SettingsDefaults.islandUITheme
 
     init(nowPlaying: NowPlayingManager, appState: AppState) {
@@ -2579,9 +2593,7 @@ struct CyberMusicHUDView: View {
     }
 
     private var isRetroTheme: Bool {
-        if islandUITheme == IslandUITheme.pixel.rawValue { return true }
-        if islandUITheme == IslandUITheme.modern.rawValue { return false }
-        return musicHUDTheme == MusicHUDTheme.retroCyber.rawValue
+        MusicHUDThemeResolver.isRetro(musicHUDTheme: musicHUDTheme, islandUITheme: islandUITheme)
     }
 
     var body: some View {

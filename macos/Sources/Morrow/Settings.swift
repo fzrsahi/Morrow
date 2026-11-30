@@ -707,7 +707,6 @@ class SettingsManager {
             SettingsKey.aiMessageLines: SettingsDefaults.aiMessageLines,
             SettingsKey.showAgentDetails: SettingsDefaults.showAgentDetails,
             SettingsKey.showCompactLyrics: SettingsDefaults.showCompactLyrics,
-            SettingsKey.musicHUDTheme: SettingsDefaults.musicHUDTheme,
             SettingsKey.workspaceHUDTheme: SettingsDefaults.workspaceHUDTheme,
             SettingsKey.agentsHUDTheme: SettingsDefaults.agentsHUDTheme,
             SettingsKey.musicHUDProgressColor: SettingsDefaults.musicHUDProgressColor,
