@@ -191,6 +191,8 @@ public final class PrayerTimeManager: ObservableObject {
     private var settingsSnapshotAtLastUpdate = PrayerTimeManager.settingsSnapshot()
     /// True during a wake catch-up that is not allowed to replay a lead-in banner.
     private var suppressStaleLeadInBanner = false
+    /// Expanded entry window used during a wake catch-up when a prayer just began.
+    private var wakeCatchUpEntryWindow: TimeInterval? = nil
     private var lastCalculatedDay: YearMonthDay?
     private let locationService = PrayerLocationService.shared
     private var triggeredAlerts = Set<String>()
@@ -242,7 +244,7 @@ public final class PrayerTimeManager: ObservableObject {
                 let snapshot = Self.settingsSnapshot()
                 guard snapshot != self.settingsSnapshotAtLastUpdate else { return }
                 self.settingsSnapshotAtLastUpdate = snapshot
-                self.updateTimerState()
+                self.updateTimerState(forceRecalculate: true)
             }
             .store(in: &cancellables)
 
@@ -274,6 +276,7 @@ public final class PrayerTimeManager: ObservableObject {
             SettingsKey.prayerHijriDayOffset,
             SettingsKey.prayerLocationMode,
             SettingsKey.prayerManualCityId,
+            SettingsKey.prayerUsePreciseLocation,
         ].map { key in
             "\(key)=\(defaults.object(forKey: key).map { "\($0)" } ?? "-")"
         }
@@ -292,7 +295,9 @@ public final class PrayerTimeManager: ObservableObject {
             }
         } ?? false
         if entryRecentlyPassed {
+            wakeCatchUpEntryWindow = 5 * 60
             tick()
+            wakeCatchUpEntryWindow = nil
         } else {
             // Advance the state without letting `evaluateBannerTriggers`
             // replay the lead-in it missed.
@@ -303,9 +308,9 @@ public final class PrayerTimeManager: ObservableObject {
         armWakeTimer()
     }
 
-    private func updateTimerState() {
+    private func updateTimerState(forceRecalculate: Bool = false) {
         if isEnabled {
-            recalculateSchedule(force: false)
+            recalculateSchedule(force: forceRecalculate)
             tick()
             armWakeTimer()
         } else {
@@ -353,7 +358,8 @@ public final class PrayerTimeManager: ObservableObject {
         let coords = locationService.effectiveCoordinates
         let elevation = locationService.effectiveElevation
         let tz = locationService.activeCity.timeZone
-        let todayYMD = YearMonthDay(date: Date(), timeZone: tz)
+        let referenceNow = simulatedDate ?? Date()
+        let todayYMD = YearMonthDay(date: referenceNow, timeZone: tz)
 
         if !force && lastCalculatedDay == todayYMD && todaySchedule != nil {
             return
@@ -375,7 +381,7 @@ public final class PrayerTimeManager: ObservableObject {
         // 2. Calculate tomorrow's Subuh
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = tz
-        if let tomorrowDate = cal.date(byAdding: .day, value: 1, to: Date()) {
+        if let tomorrowDate = cal.date(byAdding: .day, value: 1, to: referenceNow) {
             let tomorrowYMD = YearMonthDay(date: tomorrowDate, timeZone: tz)
             let tomorrowSchedule = PrayerTimeCalculator.calculate(
                 day: tomorrowYMD,
@@ -434,6 +440,7 @@ public final class PrayerTimeManager: ObservableObject {
         // Auto-recalculate if midnight rolled over
         let todayYMD = YearMonthDay(year: comps.year ?? 2026, month: comps.month ?? 1, day: comps.day ?? 1)
         if lastCalculatedDay != todayYMD {
+            triggeredAlerts.removeAll()
             recalculateSchedule(force: true)
         }
 
@@ -465,7 +472,11 @@ public final class PrayerTimeManager: ObservableObject {
         }
 
         // Evaluate mini peek banners directly in tick loop
-        evaluateBannerTriggers(appState: self.appState)
+        evaluateBannerTriggers(
+            appState: self.appState,
+            now: now,
+            entryWindowSeconds: wakeCatchUpEntryWindow ?? 60
+        )
     }
 
     // MARK: - Mini Peek Toast Banner & Agent Suppression
@@ -502,17 +513,22 @@ public final class PrayerTimeManager: ObservableObject {
 
     /// Evaluates if banner should pop up, deferring if an agent approval or question dialog is currently visible.
     /// Pre-prayer countdown (T-30m..T-1m) lives in the compact right wing; the below-notch banner fires at prayer entry (T-0m).
-    func evaluateBannerTriggers(appState: AppState?) {
-        guard isEnabled, let next = upcomingPrayer else { return }
+    func evaluateBannerTriggers(appState: AppState?, now: Date? = nil, entryWindowSeconds: TimeInterval = 60) {
+        guard isEnabled else { return }
 
-        let diffMins = minutesUntilNextPrayer
+        let resolvedNow = now ?? simulatedDate ?? Date()
+        let todayYMD = YearMonthDay(date: resolvedNow, timeZone: locationService.activeCity.timeZone)
 
         // Trigger at prayer entry (T-0m)
-        if diffMins == 0 {
-            let key = "\(next.prayer.rawValue)-0"
+        if !suppressStaleLeadInBanner,
+           let item = todaySchedule?.fivePrayers.first(where: { item in
+               let elapsed = resolvedNow.timeIntervalSince(item.date)
+               return elapsed >= 0 && elapsed < entryWindowSeconds
+           }) {
+            let key = "\(todayYMD.year)-\(todayYMD.month)-\(todayYMD.day)-\(item.prayer.rawValue)-0"
             if !triggeredAlerts.contains(key) {
                 triggeredAlerts.insert(key)
-                let title = "\(next.prayer.displayName) Time Has Arrived"
+                let title = "\(item.prayer.displayName) Time Has Arrived"
                 let subtitle = "\(currentTimeString) · \(locationService.displayName)"
                 enqueueOrPresentBanner(title: title, subtitle: subtitle, appState: appState)
             }
