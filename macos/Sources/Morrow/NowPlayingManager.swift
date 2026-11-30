@@ -233,6 +233,7 @@ final class NowPlayingManager: ObservableObject {
 
     private var toastDismissTimer: Timer?
     private var progressTimer: Timer?
+    private var simulatedPreviewTimer: Timer?
     /// The policy's next probe. One-shot: it is re-armed from the answer.
     private var probeTimer: Timer?
     /// Players and browsers that are running, kept by NSWorkspace's launch and
@@ -254,6 +255,9 @@ final class NowPlayingManager: ObservableObject {
     /// Set by `startSimulatedPlayback`: no player is asked anything any more.
     private(set) var isSimulated = false
     private var lastFetchedLyricsKey: String = ""
+    private var lyricsRequestToken: UInt64 = 0
+    private var lastMusicSettingsSnapshot: [String] = []
+    private var musicSettingsCancellable: AnyCancellable?
     private var lastBrowserSnapshots: [PlaybackSourceKind: PlaybackSnapshot] = [:]
     private let probeQueue = DispatchQueue(label: "com.morrow.nowplaying.probe", qos: .userInitiated)
     private let fetchGate = FetchGate()
@@ -392,6 +396,19 @@ final class NowPlayingManager: ObservableObject {
                 }
             }
         }
+
+        lastMusicSettingsSnapshot = Self.musicSettingsSnapshot()
+        musicSettingsCancellable = NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    let snapshot = Self.musicSettingsSnapshot()
+                    guard snapshot != self.lastMusicSettingsSnapshot else { return }
+                    self.lastMusicSettingsSnapshot = snapshot
+                    self.handleMusicSettingsDidChange()
+                }
+            }
     }
 
     /// Read which of the players and browsers are running right now.
@@ -437,6 +454,7 @@ final class NowPlayingManager: ObservableObject {
     private func armProbeTimer() {
         probeTimer?.invalidate()
         probeTimer = nil
+        guard isMusicFeatureEnabled else { return }
         guard let plan = NowPlayingPollPolicy.nextProbe(pollState) else { return }
         let timer = Timer.scheduledTimer(withTimeInterval: plan.interval, repeats: false) { [weak self] _ in
             Task { @MainActor in
@@ -506,6 +524,37 @@ final class NowPlayingManager: ObservableObject {
 
     private var isMusicFeatureEnabled: Bool {
         UserDefaults.standard.object(forKey: SettingsKey.musicEnabled) as? Bool ?? SettingsDefaults.musicEnabled
+    }
+
+    nonisolated static func musicSettingsSnapshot(defaults: UserDefaults = .standard) -> [String] {
+        let musicEnabled = defaults.object(forKey: SettingsKey.musicEnabled) as? Bool ?? SettingsDefaults.musicEnabled
+        let webEnabled = defaults.object(forKey: SettingsKey.detectSpotifyWebInBrowsers) as? Bool ?? SettingsDefaults.detectSpotifyWebInBrowsers
+        let lyricOffset = (defaults.object(forKey: SettingsKey.lyricSyncOffset) as? NSNumber)?.doubleValue ?? SettingsDefaults.lyricSyncOffset
+        return [
+            "\(musicEnabled)",
+            "\(webEnabled)",
+            String(format: "%.6f", lyricOffset)
+        ]
+    }
+
+    func handleMusicSettingsDidChange(defaults: UserDefaults = .standard) {
+        let musicEnabled = defaults.object(forKey: SettingsKey.musicEnabled) as? Bool ?? SettingsDefaults.musicEnabled
+        if !musicEnabled {
+            probeTimer?.invalidate()
+            probeTimer = nil
+            stopProgressTimer()
+            resetToIdle()
+            IslandSignalsSync.shared.publishMusic()
+        } else {
+            refreshRunningTargets()
+            if !Self.isWebMusicDetectionEnabled(defaults: defaults), case .webMusic = activeSource {
+                resetToIdle()
+            }
+            probeNowAfterResume()
+            updateCurrentLyricIndex()
+            scheduleNextLyricWake()
+            IslandSignalsSync.shared.publishMusic()
+        }
     }
 
     private func handleAppleMusicNotification(_ notification: Notification) {
@@ -678,6 +727,10 @@ final class NowPlayingManager: ObservableObject {
     private func stopProgressTimer() {
         progressTimer?.invalidate()
         progressTimer = nil
+    }
+
+    var isLyricWakeScheduled: Bool {
+        progressTimer?.isValid == true
     }
 
     /// Arm one timer for the moment the next lyric line starts. Re-armed
@@ -1168,6 +1221,7 @@ final class NowPlayingManager: ObservableObject {
     func fetchPlaybackDetails(targets: Set<NowPlayingProbeTarget>? = nil) {
         guard !RuntimeEnvironment.isRunningTests else { return }
         guard !isSimulated else { return }
+        guard isMusicFeatureEnabled else { return }
         guard fetchGate.begin() else {
             // A probe is already in flight; it re-arms when its answer lands.
             return
@@ -1362,6 +1416,7 @@ final class NowPlayingManager: ObservableObject {
             )
             self.currentLyricIndex = 0
             self.lyrics = []
+            self.lyricsRequestToken &+= 1
             self.fetchLyrics(title: chosen.title, artist: chosen.artist)
         } else if chosen.isJSBridgeAvailable && chosen.position >= 0 {
             if abs(self.playerPosition - chosen.position) > 0.75 || self.playerPosition == 0 {
@@ -1408,7 +1463,17 @@ final class NowPlayingManager: ObservableObject {
     /// synced lyrics and stops asking any player, so no AppleScript runs and no
     /// lyrics are fetched. The progress timer and lyric index run as for a real
     /// track.
-    func startSimulatedPlayback(title: String, artist: String, album: String, duration: Double, lrc: String, artwork: NSImage?) {
+    func startSimulatedPlayback(
+        title: String,
+        artist: String,
+        album: String,
+        duration: Double,
+        lrc: String,
+        artwork: NSImage?,
+        autoStopAfter: TimeInterval? = nil
+    ) {
+        simulatedPreviewTimer?.invalidate()
+        simulatedPreviewTimer = nil
         isSimulated = true
         probeTimer?.invalidate()
         probeTimer = nil
@@ -1420,7 +1485,7 @@ final class NowPlayingManager: ObservableObject {
         self.artist = artist
         self.album = album
         trackDuration = duration
-        setAnchor(position: 0, playing: false)
+        setAnchor(position: 0, playing: true)
         lyrics = Self.parseLRC(lrc)
         currentLyricIndex = lyrics.first?.id ?? 0
         lyricsLoading = false
@@ -1428,6 +1493,22 @@ final class NowPlayingManager: ObservableObject {
         artworkImage = artwork
         isPlaying = true
         startProgressTimer()
+        if let timeout = autoStopAfter {
+            simulatedPreviewTimer = Timer.scheduledTimer(withTimeInterval: timeout, repeats: false) { [weak self] _ in
+                Task { @MainActor in
+                    self?.stopSimulatedPlayback()
+                }
+            }
+        }
+    }
+
+    func stopSimulatedPlayback() {
+        simulatedPreviewTimer?.invalidate()
+        simulatedPreviewTimer = nil
+        isSimulated = false
+        resetToIdle()
+        probeNowAfterResume()
+        IslandSignalsSync.shared.publishMusic()
     }
 
     /// Clears everything the HUD reads. Called when no source is playing any more so the island
@@ -1437,6 +1518,7 @@ final class NowPlayingManager: ObservableObject {
         guard !isSimulated else { return }
         guard activeSource != nil || isPlaying || !title.isEmpty else { return }
 
+        lyricsRequestToken &+= 1
         stopProgressTimer()
         toastDismissTimer?.invalidate()
         withAnimation(.spring(response: 0.4, dampingFraction: 0.82)) {
@@ -1557,43 +1639,72 @@ final class NowPlayingManager: ObservableObject {
 
     // MARK: - Lyrics Engine
 
+    nonisolated static func buildLyricsURLs(title: String, artist: String, duration: Double) -> [URL] {
+        let sanitized = sanitizeForLyricsSearch(title: title, artist: artist)
+        guard !sanitized.title.isEmpty else { return [] }
+
+        func makeURL(path: String, queryItems: [URLQueryItem]) -> URL? {
+            var components = URLComponents()
+            components.scheme = "https"
+            components.host = "lrclib.net"
+            components.path = path
+            components.queryItems = queryItems
+            if let encoded = components.percentEncodedQuery {
+                components.percentEncodedQuery = encoded
+                    .replacingOccurrences(of: "+", with: "%2B")
+                    .replacingOccurrences(of: "?", with: "%3F")
+            }
+            return components.url
+        }
+
+        var urls: [URL] = []
+        if duration > 0, let url = makeURL(path: "/api/get", queryItems: [
+            URLQueryItem(name: "track_name", value: sanitized.title),
+            URLQueryItem(name: "artist_name", value: sanitized.artist),
+            URLQueryItem(name: "duration", value: "\(Int(duration))")
+        ]) {
+            urls.append(url)
+        }
+        if let url = makeURL(path: "/api/get", queryItems: [
+            URLQueryItem(name: "track_name", value: sanitized.title),
+            URLQueryItem(name: "artist_name", value: sanitized.artist)
+        ]) {
+            urls.append(url)
+        }
+        if let url = makeURL(path: "/api/search", queryItems: [
+            URLQueryItem(name: "track_name", value: sanitized.title),
+            URLQueryItem(name: "artist_name", value: sanitized.artist)
+        ]) {
+            urls.append(url)
+        }
+        let combined = sanitized.artist.isEmpty ? sanitized.title : "\(sanitized.title) \(sanitized.artist)"
+        if let url = makeURL(path: "/api/search", queryItems: [
+            URLQueryItem(name: "q", value: combined)
+        ]) {
+            urls.append(url)
+        }
+        return urls
+    }
+
     func fetchLyrics(title: String, artist: String) {
         guard !RuntimeEnvironment.isRunningTests else { return }
         let sanitized = Self.sanitizeForLyricsSearch(title: title, artist: artist)
         let key = "\(sanitized.title):::\(sanitized.artist)"
         guard key != lastFetchedLyricsKey && !sanitized.title.isEmpty else { return }
         lastFetchedLyricsKey = key
+        lyricsRequestToken &+= 1
+        let token = lyricsRequestToken
         lyricsLoading = true
 
-        guard let encodedTitle = sanitized.title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-              let encodedArtist = sanitized.artist.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
-            lyricsLoading = false
-            return
-        }
-
-        var urls: [URL] = []
-        if trackDuration > 0, let url = URL(string: "https://lrclib.net/api/get?track_name=\(encodedTitle)&artist_name=\(encodedArtist)&duration=\(Int(trackDuration))") {
-            urls.append(url)
-        }
-        if let url = URL(string: "https://lrclib.net/api/get?track_name=\(encodedTitle)&artist_name=\(encodedArtist)") {
-            urls.append(url)
-        }
-        if let url = URL(string: "https://lrclib.net/api/search?track_name=\(encodedTitle)&artist_name=\(encodedArtist)") {
-            urls.append(url)
-        }
-        if let query = "\(sanitized.title) \(sanitized.artist)".addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
-           let url = URL(string: "https://lrclib.net/api/search?q=\(query)") {
-            urls.append(url)
-        }
-
+        let urls = Self.buildLyricsURLs(title: title, artist: artist, duration: trackDuration)
         guard let first = urls.first else {
             lyricsLoading = false
             return
         }
-        requestLyricsPipeline(urls: Array(urls.dropFirst()), currentUrl: first)
+        requestLyricsPipeline(urls: Array(urls.dropFirst()), currentUrl: first, token: token)
     }
 
-    private func requestLyricsPipeline(urls: [URL], currentUrl: URL) {
+    private func requestLyricsPipeline(urls: [URL], currentUrl: URL, token: UInt64) {
         URLSession.shared.dataTask(with: currentUrl) { [weak self] data, _, error in
             var parsed: [LyricLine] = []
 
@@ -1622,24 +1733,25 @@ final class NowPlayingManager: ObservableObject {
                 let next = urls[0]
                 let remaining = Array(urls.dropFirst())
                 Task { @MainActor [weak self] in
-                    self?.requestLyricsPipeline(urls: remaining, currentUrl: next)
+                    guard let self, self.lyricsRequestToken == token else { return }
+                    self.requestLyricsPipeline(urls: remaining, currentUrl: next, token: token)
                 }
                 return
             }
 
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
+                guard let self, self.lyricsRequestToken == token else { return }
                 if !parsed.isEmpty {
-                    self?.lyrics = parsed
-                    self?.lyricsLoading = false
-                    if let self = self {
-                        if self.trackDuration <= 0, let lastTs = parsed.last?.timestamp, lastTs > 0 {
-                            self.trackDuration = lastTs + 5.0
-                        }
-                        self.updateCurrentLyricIndex()
+                    self.lyrics = parsed
+                    self.lyricsLoading = false
+                    if self.trackDuration <= 0, let lastTs = parsed.last?.timestamp, lastTs > 0 {
+                        self.trackDuration = lastTs + 5.0
                     }
+                    self.updateCurrentLyricIndex()
+                    self.scheduleNextLyricWake()
                 } else {
-                    self?.lyricsLoading = false
-                    self?.lastFetchedLyricsKey = ""
+                    self.lyricsLoading = false
+                    self.lastFetchedLyricsKey = ""
                 }
                 IslandSignalsSync.shared.publishMusic()
             }
@@ -1742,7 +1854,9 @@ final class NowPlayingManager: ObservableObject {
         } else {
             let app = (activeSource == .appleMusic || player == "Music") ? "Music" : "Spotify"
             let script = "tell application \"\(app)\" to playpause"
-            _ = Self.runAppleScript(script)
+            DispatchQueue.global(qos: .userInitiated).async {
+                _ = Self.runAppleScript(script)
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.fetchPlaybackDetails()
@@ -1767,7 +1881,9 @@ final class NowPlayingManager: ObservableObject {
         } else {
             let app = (activeSource == .appleMusic || player == "Music") ? "Music" : "Spotify"
             let script = "tell application \"\(app)\" to next track"
-            _ = Self.runAppleScript(script)
+            DispatchQueue.global(qos: .userInitiated).async {
+                _ = Self.runAppleScript(script)
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.fetchPlaybackDetails()
@@ -1792,7 +1908,9 @@ final class NowPlayingManager: ObservableObject {
         } else {
             let app = (activeSource == .appleMusic || player == "Music") ? "Music" : "Spotify"
             let script = "tell application \"\(app)\" to previous track"
-            _ = Self.runAppleScript(script)
+            DispatchQueue.global(qos: .userInitiated).async {
+                _ = Self.runAppleScript(script)
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.fetchPlaybackDetails()
@@ -1830,6 +1948,7 @@ final class NowPlayingManager: ObservableObject {
             }
             self.setAnchor(position: position, playing: isPlaying)
             updateCurrentLyricIndex()
+            scheduleNextLyricWake()
         } else {
             let app = (activeSource == .appleMusic || player == "Music") ? "Music" : "Spotify"
             let script = "tell application \"\(app)\" to set player position to \(position)"
@@ -1838,6 +1957,7 @@ final class NowPlayingManager: ObservableObject {
             }
             self.setAnchor(position: position, playing: isPlaying)
             updateCurrentLyricIndex()
+            scheduleNextLyricWake()
         }
     }
 

@@ -106,3 +106,164 @@ final class NowPlayingLyricWakeTests: XCTestCase {
         XCTAssertNil(withOffset)
     }
 }
+
+// MARK: - Issue #504: Lyrics URL encoding, simulated preview, lyric wake, and music settings
+
+@MainActor
+final class NowPlayingRegressionTests: XCTestCase {
+
+    func testBuildLyricsURLsEncodesReservedQueryCharacters() {
+        let title = "Rock & Roll + 1=2?"
+        let artist = "A&B + C=D?"
+        let urls = NowPlayingManager.buildLyricsURLs(title: title, artist: artist, duration: 185)
+
+        XCTAssertEqual(urls.count, 4)
+
+        for url in urls {
+            let query = url.query(percentEncoded: true) ?? ""
+            XCTAssertFalse(query.contains("+"), "plus sign must be percent-encoded in \(url)")
+            XCTAssertFalse(query.contains("?"), "question mark must be percent-encoded in \(url)")
+
+            let parsedItems = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if let trackItem = parsedItems.first(where: { $0.name == "track_name" }) {
+                XCTAssertEqual(trackItem.value, title)
+            }
+            if let artistItem = parsedItems.first(where: { $0.name == "artist_name" }) {
+                XCTAssertEqual(artistItem.value, artist)
+            }
+            if let qItem = parsedItems.first(where: { $0.name == "q" }) {
+                XCTAssertEqual(qItem.value, "\(title) \(artist)")
+            }
+        }
+    }
+
+    func testSimulatedPlaybackAdvancesPositionAndStopClearsSimulated() {
+        let manager = NowPlayingManager.shared
+        defer { manager.stopSimulatedPlayback() }
+
+        let lrc = "[00:00.00]Line 1\n[00:05.00]Line 2\n[00:10.00]Line 3"
+        manager.startSimulatedPlayback(
+            title: "Midnight City",
+            artist: "M83",
+            album: "Hurry Up, We're Dreaming",
+            duration: 240,
+            lrc: lrc,
+            artwork: nil
+        )
+
+        XCTAssertTrue(manager.isSimulated)
+        XCTAssertTrue(manager.isPlaying)
+        XCTAssertEqual(manager.playbackAnchor.rate, 1.0)
+        let advanced = manager.position(at: manager.playbackAnchor.at.addingTimeInterval(2.5))
+        XCTAssertEqual(advanced, 2.5, accuracy: 0.01)
+
+        manager.stopSimulatedPlayback()
+
+        XCTAssertFalse(manager.isSimulated)
+        XCTAssertFalse(manager.isPlaying)
+        XCTAssertEqual(manager.title, "")
+        XCTAssertTrue(manager.lyrics.isEmpty)
+    }
+
+    func testSimulatedPlaybackAutoStopTimerClearsSimulated() {
+        let manager = NowPlayingManager.shared
+        defer { manager.stopSimulatedPlayback() }
+
+        manager.startSimulatedPlayback(
+            title: "Preview Track",
+            artist: "M83",
+            album: "Album",
+            duration: 120,
+            lrc: "[00:00.00]Yeah\n[00:04.00]Midnight",
+            artwork: nil,
+            autoStopAfter: 0.1
+        )
+        XCTAssertTrue(manager.isSimulated)
+
+        let exp = expectation(description: "autoStopAfter stops simulated playback")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            exp.fulfill()
+        }
+        wait(for: [exp], timeout: 2.0)
+
+        XCTAssertFalse(manager.isSimulated)
+        XCTAssertFalse(manager.isPlaying)
+    }
+
+    func testSeekAndSettingsReactionRearmLyricWake() {
+        let manager = NowPlayingManager.shared
+        defer { manager.stopSimulatedPlayback() }
+
+        let lrc = "[00:00.00]One\n[00:10.00]Two\n[00:20.00]Three"
+        manager.startSimulatedPlayback(
+            title: "Wake Test",
+            artist: "Artist",
+            album: "Album",
+            duration: 60,
+            lrc: lrc,
+            artwork: nil
+        )
+
+        // Seeking past the last line disarms the wake timer.
+        manager.seek(to: 25.0)
+        XCTAssertFalse(manager.isLyricWakeScheduled)
+
+        // Seeking back before a future line re-arms the wake timer (desktop branch).
+        manager.seek(to: 5.0)
+        XCTAssertTrue(manager.isLyricWakeScheduled)
+
+        // Same for webMusic branch.
+        manager.activeSource = .webMusic(service: .spotifyWeb, browser: .chrome)
+        manager.isBrowserJSHintVisible = false
+        manager.seek(to: 25.0)
+        XCTAssertFalse(manager.isLyricWakeScheduled)
+        manager.seek(to: 5.0)
+        XCTAssertTrue(manager.isLyricWakeScheduled)
+    }
+
+    func testMusicSettingsSnapshotAndHandleMusicSettingsDidChange() {
+        let suiteName = "com.morrow.tests.music-settings.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let initial = NowPlayingManager.musicSettingsSnapshot(defaults: defaults)
+
+        defaults.set("unrelated", forKey: "unrelatedSettingKey")
+        XCTAssertEqual(NowPlayingManager.musicSettingsSnapshot(defaults: defaults), initial)
+
+        defaults.set(false, forKey: SettingsKey.musicEnabled)
+        let afterMusicDisabled = NowPlayingManager.musicSettingsSnapshot(defaults: defaults)
+        XCTAssertNotEqual(afterMusicDisabled, initial)
+
+        defaults.set(false, forKey: SettingsKey.detectSpotifyWebInBrowsers)
+        let afterWebDisabled = NowPlayingManager.musicSettingsSnapshot(defaults: defaults)
+        XCTAssertNotEqual(afterWebDisabled, afterMusicDisabled)
+
+        defaults.set(1.25, forKey: SettingsKey.lyricSyncOffset)
+        let afterOffsetChanged = NowPlayingManager.musicSettingsSnapshot(defaults: defaults)
+        XCTAssertNotEqual(afterOffsetChanged, afterWebDisabled)
+
+        // Verify handleMusicSettingsDidChange clears active state when musicEnabled is false.
+        let manager = NowPlayingManager.shared
+        defer { manager.resetToIdle() }
+        manager.activeSource = .webMusic(service: .spotifyWeb, browser: .chrome)
+        manager.title = "Track"
+        manager.isPlaying = true
+
+        defaults.set(false, forKey: SettingsKey.musicEnabled)
+        manager.handleMusicSettingsDidChange(defaults: defaults)
+        XCTAssertFalse(manager.isPlaying)
+        XCTAssertNil(manager.activeSource)
+        XCTAssertEqual(manager.title, "")
+
+        // When musicEnabled is true and web detection is disabled, a webMusic source resets to idle.
+        defaults.set(true, forKey: SettingsKey.musicEnabled)
+        defaults.set(false, forKey: SettingsKey.detectSpotifyWebInBrowsers)
+        manager.activeSource = .webMusic(service: .spotifyWeb, browser: .chrome)
+        manager.title = "Web Track"
+        manager.isPlaying = true
+        manager.handleMusicSettingsDidChange(defaults: defaults)
+        XCTAssertNil(manager.activeSource)
+        XCTAssertEqual(manager.title, "")
+    }
+}
