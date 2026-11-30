@@ -232,15 +232,15 @@ struct StatusMenuPopoverView: View {
         HStack(spacing: 8) {
             quickControlTile(
                 id: "appearance",
-                icon: currentTheme == .modern ? "sparkles" : "square.grid.3x3.fill",
-                iconActive: true,
-                activeColor: .blue,
                 title: l10n["appearance"],
-                value: currentTheme == .modern ? "Modern" : "Pixel"
+                value: currentTheme == .modern ? "Modern" : "Pixel",
+                action: {
+                    islandUIThemeRaw = currentTheme == .modern
+                        ? IslandUITheme.pixel.rawValue
+                        : IslandUITheme.modern.rawValue
+                }
             ) {
-                islandUIThemeRaw = currentTheme == .modern
-                    ? IslandUITheme.pixel.rawValue
-                    : IslandUITheme.modern.rawValue
+                AppearanceThemeBadge(theme: currentTheme)
             }
 
             quickControlTile(
@@ -265,17 +265,29 @@ struct StatusMenuPopoverView: View {
         value: String,
         action: @escaping () -> Void
     ) -> some View {
+        quickControlTile(id: id, title: title, value: value, action: action) {
+            ZStack {
+                Circle()
+                    .fill(iconActive ? activeColor : Color.primary.opacity(0.1))
+                    .frame(width: 26, height: 26)
+                Image(systemName: icon)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(iconActive ? Color.white : Color.secondary)
+            }
+        }
+    }
+
+    private func quickControlTile<Badge: View>(
+        id: String,
+        title: String,
+        value: String,
+        action: @escaping () -> Void,
+        @ViewBuilder badge: () -> Badge
+    ) -> some View {
         let isHovered = hoveredTile == id
         return Button(action: action) {
             HStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(iconActive ? activeColor : Color.primary.opacity(0.1))
-                        .frame(width: 26, height: 26)
-                    Image(systemName: icon)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(iconActive ? Color.white : Color.secondary)
-                }
+                badge()
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
@@ -394,5 +406,101 @@ private struct StatusPopoverActionRow: View {
         .onHover { hovering in
             isHovered = hovering
         }
+    }
+}
+
+struct AppearanceThemeBadge: View {
+    let theme: IslandUITheme
+
+    private var gradientColors: [Color] {
+        switch theme {
+        case .pixel:
+            return [
+                Color(red: 0.37, green: 0.38, blue: 0.96),
+                Color(red: 0.27, green: 0.24, blue: 0.83),
+            ]
+        case .modern:
+            return [
+                Color(red: 0.13, green: 0.55, blue: 1.00),
+                Color(red: 0.04, green: 0.40, blue: 0.93),
+            ]
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: gradientColors,
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            Circle()
+                .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+            AppearanceThemeGlyph(theme: theme)
+                .frame(width: 14, height: 14)
+        }
+        .frame(width: 26, height: 26)
+        .animation(.easeInOut(duration: 0.16), value: theme)
+    }
+}
+
+struct AppearanceThemeGlyph: View {
+    let theme: IslandUITheme
+
+    var body: some View {
+        Canvas { context, size in
+            let s = min(size.width, size.height) / 14
+            switch theme {
+            case .pixel:
+                let c = 2.0 * s
+                let ox = 1.4 * s
+                let oy = 0.6 * s
+
+                // Solid 4x4 bottom-left core with top-right 1x1 corner notched out
+                var core = Path()
+                core.move(to: CGPoint(x: ox + 0 * c, y: oy + 2 * c))
+                core.addLine(to: CGPoint(x: ox + 3 * c, y: oy + 2 * c))
+                core.addLine(to: CGPoint(x: ox + 3 * c, y: oy + 3 * c))
+                core.addLine(to: CGPoint(x: ox + 4 * c, y: oy + 3 * c))
+                core.addLine(to: CGPoint(x: ox + 4 * c, y: oy + 6 * c))
+                core.addLine(to: CGPoint(x: ox + 0 * c, y: oy + 6 * c))
+                core.closeSubpath()
+                context.fill(core, with: .color(.white))
+
+                // Two symmetric detached 2x2 pixels stepping diagonally out of the notch
+                context.fill(
+                    Path(CGRect(x: ox + 3 * c, y: oy + 1 * c, width: c, height: c)),
+                    with: .color(.white.opacity(0.82))
+                )
+                context.fill(
+                    Path(CGRect(x: ox + 4 * c, y: oy + 2 * c, width: c, height: c)),
+                    with: .color(.white.opacity(0.82))
+                )
+
+                // Leading corner 2x2 pixel
+                context.fill(
+                    Path(CGRect(x: ox + 5 * c, y: oy + 0 * c, width: c, height: c)),
+                    with: .color(.white.opacity(0.50))
+                )
+
+            case .modern:
+                let backRect = CGRect(x: 4.5 * s, y: 1.0 * s, width: 8.5 * s, height: 8.5 * s)
+                context.fill(
+                    Path(roundedRect: backRect, cornerRadius: 2.6 * s, style: .continuous),
+                    with: .color(.white.opacity(0.46))
+                )
+
+                let frontRect = CGRect(x: 1.0 * s, y: 4.5 * s, width: 8.5 * s, height: 8.5 * s)
+                context.fill(
+                    Path(roundedRect: frontRect, cornerRadius: 2.6 * s, style: .continuous),
+                    with: .color(.white)
+                )
+            }
+        }
+        .frame(width: 14, height: 14)
+        .allowsHitTesting(false)
     }
 }

@@ -262,4 +262,85 @@ final class StatusItemControllerTests: XCTestCase {
         controller.closePopover(animated: false)
         XCTAssertNil(controller.popoverPanelForTesting)
     }
+
+    func testAppearanceThemeBadgeRendersDistinctPixelAndModernArtwork() throws {
+        let pixelImage = try XCTUnwrap(renderBadgeCGImage(for: .pixel))
+        let modernImage = try XCTUnwrap(renderBadgeCGImage(for: .modern))
+
+        XCTAssertGreaterThanOrEqual(pixelImage.width, 52)
+        XCTAssertGreaterThanOrEqual(pixelImage.height, 52)
+        XCTAssertEqual(pixelImage.width, modernImage.width)
+        XCTAssertEqual(pixelImage.height, modernImage.height)
+
+        let pixelBytes = try XCTUnwrap(rgbaBytes(from: pixelImage))
+        let modernBytes = try XCTUnwrap(rgbaBytes(from: modernImage))
+        XCTAssertTrue(pixelBytes.enumerated().contains { $0.offset % 4 == 3 && $0.element > 0 })
+        XCTAssertTrue(modernBytes.enumerated().contains { $0.offset % 4 == 3 && $0.element > 0 })
+        XCTAssertNotEqual(pixelBytes, modernBytes)
+    }
+
+    func testStatusMenuPopoverHeightStableAcrossUIThemes() {
+        let displays = [macBook]
+        SettingsManager.shared.islandEnabled = true
+        SettingsManager.shared.setDisplayConfigurations([
+            "builtin": DisplayConfiguration(enabled: true, displayMode: .notch, dynamicIslandTopOffset: 10),
+        ], displays: displays)
+
+        let makeView = {
+            StatusMenuPopoverView(
+                appState: nil,
+                displaysOverride: displays,
+                onToggleIsland: {},
+                onToggleDisplay: { _ in },
+                onOpenSettings: { _ in },
+                onCheckForUpdates: {},
+                onQuit: {}
+            )
+        }
+
+        UserDefaults.standard.set(IslandUITheme.pixel.rawValue, forKey: SettingsKey.islandUITheme)
+        let pixelHeight = StatusItemController.measurePopoverHeight(for: makeView())
+
+        UserDefaults.standard.set(IslandUITheme.modern.rawValue, forKey: SettingsKey.islandUITheme)
+        let modernHeight = StatusItemController.measurePopoverHeight(for: makeView())
+
+        XCTAssertGreaterThan(pixelHeight, 200)
+        XCTAssertEqual(pixelHeight, modernHeight)
+    }
+
+    private func renderBadgeCGImage(for theme: IslandUITheme) -> CGImage? {
+        let view = AppearanceThemeBadge(theme: theme)
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2.0
+        if let cgImage = renderer.cgImage {
+            return cgImage
+        }
+
+        let hosting = NSHostingView(rootView: view)
+        hosting.frame = NSRect(x: 0, y: 0, width: 26, height: 26)
+        hosting.layoutSubtreeIfNeeded()
+        guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return nil }
+        rep.size = NSSize(width: 26, height: 26)
+        hosting.cacheDisplay(in: hosting.bounds, to: rep)
+        return rep.cgImage
+    }
+
+    private func rgbaBytes(from image: CGImage) -> [UInt8]? {
+        let width = image.width
+        let height = image.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        guard let ctx = CGContext(
+            data: &bytes,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return bytes
+    }
 }
