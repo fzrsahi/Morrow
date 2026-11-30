@@ -302,4 +302,120 @@ final class PanelWindowControllerTests: XCTestCase {
         )
         XCTAssertGreaterThanOrEqual(islandOffset, notchOffset + 18 + 12)
     }
+
+    func testShouldHidePanelStaysVisibleWhenActiveBannerWithNoSessions() {
+        XCTAssertTrue(PanelWindowController.shouldHidePanel(
+            islandEnabled: false,
+            hideWhenNoSession: false,
+            activeSessionCount: 1,
+            hasActiveBanner: true
+        ))
+        XCTAssertTrue(PanelWindowController.shouldHidePanel(
+            islandEnabled: true,
+            hideWhenNoSession: true,
+            activeSessionCount: 0,
+            hasActiveBanner: false
+        ))
+        XCTAssertFalse(PanelWindowController.shouldHidePanel(
+            islandEnabled: true,
+            hideWhenNoSession: true,
+            activeSessionCount: 0,
+            hasActiveBanner: true
+        ))
+        XCTAssertFalse(PanelWindowController.shouldHidePanel(
+            islandEnabled: true,
+            hideWhenNoSession: true,
+            activeSessionCount: 1,
+            hasActiveBanner: false
+        ))
+        XCTAssertFalse(PanelWindowController.shouldHidePanel(
+            islandEnabled: true,
+            hideWhenNoSession: false,
+            activeSessionCount: 0,
+            hasActiveBanner: false
+        ))
+    }
+
+    @MainActor
+    func testHideWhenNoSessionWakesAndShowsPanelForChargingAndPrayerBanners() async throws {
+        _ = NSApplication.shared
+        let sandbox = DefaultsSandbox(keys: DefaultsSandbox.allSettingsKeys)
+        defer { sandbox.restore() }
+
+        let signals = IslandSignals.shared
+        let prevCharging = signals.showChargingBanner
+        let prevBattery = signals.batteryLevel
+        let prevMiniPeek = signals.showMiniPeekBanner
+        defer {
+            signals.setChargingBanner(visible: prevCharging, batteryLevel: prevBattery)
+            signals.setMiniPeekBanner(prevMiniPeek)
+        }
+        signals.setChargingBanner(visible: false, batteryLevel: 100)
+        signals.setMiniPeekBanner(false)
+
+        let display = DisplayDescriptor(
+            id: "builtin",
+            index: 0,
+            name: "Built-in",
+            width: 1512,
+            height: 982,
+            hasNotch: true,
+            isBuiltin: true,
+            isPrimary: true
+        )
+        let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
+        let backingScreen = NSScreen.screens.first ?? NSScreen()
+
+        let appState = AppState()
+        let controller = PanelWindowController(appState: appState)
+        defer { controller.tearDownAllSlotsForTesting() }
+
+        controller.screenEntriesProvider = {
+            [PanelWindowController.ScreenEntry(descriptor: display, screen: backingScreen, frameOverride: frame)]
+        }
+
+        SettingsManager.shared.islandEnabled = true
+        SettingsManager.shared.hideWhenNoSession = true
+        SettingsManager.shared.hideInFullscreen = false
+        SettingsManager.shared.setDisplayConfigurations([
+            "builtin": DisplayConfiguration(enabled: true, displayMode: .notch, dynamicIslandTopOffset: 10),
+        ], displays: [display])
+
+        controller.syncPanelsForTesting()
+        controller.updateVisibilityForTesting()
+        controller.armSessionObservationForTesting()
+
+        XCTAssertEqual(controller.activeSlotVisibilityForTesting["builtin"], false)
+
+        // Charging banner flips on -> observation wakes and keeps panel visible.
+        signals.setChargingBanner(visible: true, batteryLevel: 85)
+        await waitUntil { controller.activeSlotVisibilityForTesting["builtin"] == true }
+        XCTAssertEqual(controller.activeSlotVisibilityForTesting["builtin"], true)
+
+        // Charging banner flips off -> observation re-arms and hides panel again.
+        signals.setChargingBanner(visible: false, batteryLevel: 85)
+        await waitUntil { controller.activeSlotVisibilityForTesting["builtin"] == false }
+        XCTAssertEqual(controller.activeSlotVisibilityForTesting["builtin"], false)
+
+        // Prayer mini-peek banner flips on -> observation wakes and keeps panel visible.
+        signals.setMiniPeekBanner(true)
+        await waitUntil { controller.activeSlotVisibilityForTesting["builtin"] == true }
+        XCTAssertEqual(controller.activeSlotVisibilityForTesting["builtin"], true)
+
+        // Prayer mini-peek banner flips off -> panel hides again.
+        signals.setMiniPeekBanner(false)
+        await waitUntil { controller.activeSlotVisibilityForTesting["builtin"] == false }
+        XCTAssertEqual(controller.activeSlotVisibilityForTesting["builtin"], false)
+    }
+
+    @MainActor
+    private func waitUntil(timeoutNanoseconds: UInt64 = 1_000_000_000, _ condition: () -> Bool) async {
+        let step: UInt64 = 10_000_000
+        var elapsed: UInt64 = 0
+        while !condition() && elapsed < timeoutNanoseconds {
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: step)
+            elapsed += step
+        }
+    }
 }

@@ -334,8 +334,20 @@ class PanelWindowController: NSObject, NSWindowDelegate {
         slots.mapValues { $0.configuration.displayMode }
     }
 
+    var activeSlotVisibilityForTesting: [String: Bool] {
+        slots.mapValues { $0.panel.isVisible }
+    }
+
     func syncPanelsForTesting() {
         syncPanels(forceRebuild: false)
+    }
+
+    func armSessionObservationForTesting() {
+        armSessionObservation()
+    }
+
+    func updateVisibilityForTesting() {
+        updateVisibility()
     }
 
     func tearDownAllSlotsForTesting() {
@@ -434,6 +446,8 @@ class PanelWindowController: NSObject, NSWindowDelegate {
             _ = appState.sessions
             _ = appState.surface
             _ = IslandSignals.shared.isPlaying
+            _ = IslandSignals.shared.showChargingBanner
+            _ = IslandSignals.shared.showMiniPeekBanner
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }
@@ -1067,11 +1081,29 @@ class PanelWindowController: NSObject, NSWindowDelegate {
         fullscreenPoller = timer
     }
 
+    /// Pure helper for `updateVisibility()`, exposed for unit tests.
+    nonisolated static func shouldHidePanel(
+        islandEnabled: Bool,
+        hideWhenNoSession: Bool,
+        activeSessionCount: Int,
+        hasActiveBanner: Bool
+    ) -> Bool {
+        !islandEnabled || (hideWhenNoSession && activeSessionCount == 0 && !hasActiveBanner)
+    }
+
     /// Update panel visibility across all active display slots based on settings
     private func updateVisibility() {
         let settings = SettingsManager.shared
-        let hasActiveBanner = SystemMonitorManager.shared.showChargingBanner || PrayerTimeManager.shared.showMiniPeekBanner
-        if !settings.islandEnabled || (settings.hideWhenNoSession && appState.activeSessionCount == 0 && !hasActiveBanner) {
+        let hasActiveBanner = SystemMonitorManager.shared.showChargingBanner
+            || PrayerTimeManager.shared.showMiniPeekBanner
+            || IslandSignals.shared.showChargingBanner
+            || IslandSignals.shared.showMiniPeekBanner
+        if Self.shouldHidePanel(
+            islandEnabled: settings.islandEnabled,
+            hideWhenNoSession: settings.hideWhenNoSession,
+            activeSessionCount: appState.activeSessionCount,
+            hasActiveBanner: hasActiveBanner
+        ) {
             for slot in slots.values {
                 slot.panel.orderOut(nil)
             }
