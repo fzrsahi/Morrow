@@ -482,13 +482,31 @@ struct NotchPanelView: View {
     private var isActive: Bool {
         (agentsEnabled && !appState.sessions.isEmpty) || signals.isPlaying || nowPlaying.isPlaying
     }
-    /// First launch / no-session state should still render a visible marker so the app
-    /// doesn't disappear completely behind the physical notch. With agents switched
-    /// off (#44) the Morrow mascot is that marker even if sessions are still tracked.
-    private var showIdleIndicator: Bool {
-        if workspaceManager.testWingPreview == .emptyIdle { return true }
+    internal static func shouldShowIdleIndicator(
+        testWingPreviewIsEmptyIdle: Bool,
+        showBar: Bool,
+        agentsEnabled: Bool,
+        isActive: Bool,
+        hideWhenNoSession: Bool
+    ) -> Bool {
+        if testWingPreviewIsEmptyIdle { return true }
+        if showBar { return false }
         if !agentsEnabled { return true }
         return !isActive && !hideWhenNoSession
+    }
+
+    /// First launch / no-session state should still render a visible marker so the app
+    /// doesn't disappear completely behind the physical notch. With agents switched
+    /// off (#44) the Morrow mascot is that marker even if sessions are still tracked,
+    /// unless active bar content (such as playing music) is already visible.
+    private var showIdleIndicator: Bool {
+        Self.shouldShowIdleIndicator(
+            testWingPreviewIsEmptyIdle: workspaceManager.testWingPreview == .emptyIdle,
+            showBar: showBar,
+            agentsEnabled: agentsEnabled,
+            isActive: isActive,
+            hideWhenNoSession: hideWhenNoSession
+        )
     }
     /// Whether the bar content should be visible (respects hideWhenNoSession)
     private var showBar: Bool {

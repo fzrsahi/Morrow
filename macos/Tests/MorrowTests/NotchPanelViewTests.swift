@@ -485,4 +485,79 @@ final class NotchHoverInteractionTests: XCTestCase {
         )
         XCTAssertEqual(resolved, "Yeah")
     }
+
+    @MainActor
+    func testShouldShowIdleIndicatorYieldsWhenMusicBarIsActiveAndAgentsDisabled() {
+        XCTAssertFalse(
+            NotchPanelView.shouldShowIdleIndicator(
+                testWingPreviewIsEmptyIdle: false,
+                showBar: true,
+                agentsEnabled: false,
+                isActive: true,
+                hideWhenNoSession: false
+            )
+        )
+        XCTAssertFalse(
+            NotchPanelView.shouldShowIdleIndicator(
+                testWingPreviewIsEmptyIdle: false,
+                showBar: true,
+                agentsEnabled: false,
+                isActive: false,
+                hideWhenNoSession: true
+            )
+        )
+    }
+
+    @MainActor
+    func testShouldShowIdleIndicatorShowsWhenAgentsDisabledAndNothingPlaying() {
+        XCTAssertTrue(
+            NotchPanelView.shouldShowIdleIndicator(
+                testWingPreviewIsEmptyIdle: false,
+                showBar: false,
+                agentsEnabled: false,
+                isActive: false,
+                hideWhenNoSession: false
+            )
+        )
+        XCTAssertTrue(
+            NotchPanelView.shouldShowIdleIndicator(
+                testWingPreviewIsEmptyIdle: false,
+                showBar: false,
+                agentsEnabled: false,
+                isActive: false,
+                hideWhenNoSession: true
+            )
+        )
+    }
+
+    @MainActor
+    func testShouldShowIdleIndicatorRespectsEmptyIdlePreviewAndActiveState() {
+        XCTAssertTrue(
+            NotchPanelView.shouldShowIdleIndicator(
+                testWingPreviewIsEmptyIdle: true,
+                showBar: true,
+                agentsEnabled: false,
+                isActive: true,
+                hideWhenNoSession: true
+            )
+        )
+        XCTAssertTrue(
+            NotchPanelView.shouldShowIdleIndicator(
+                testWingPreviewIsEmptyIdle: false,
+                showBar: false,
+                agentsEnabled: true,
+                isActive: false,
+                hideWhenNoSession: false
+            )
+        )
+        XCTAssertFalse(
+            NotchPanelView.shouldShowIdleIndicator(
+                testWingPreviewIsEmptyIdle: false,
+                showBar: false,
+                agentsEnabled: true,
+                isActive: false,
+                hideWhenNoSession: true
+            )
+        )
+    }
 }
