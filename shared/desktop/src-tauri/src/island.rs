@@ -4,6 +4,7 @@
 //! Clicks outside the island land on the app underneath because the window
 //! is not there; no click-through API is used.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tauri::{
@@ -15,6 +16,10 @@ use crate::feed::Feed;
 use crate::position::{self, MonitorGeometry};
 
 pub const LABEL: &str = "island";
+
+/// One startup line when the webview has loaded enough of the frontend to call
+/// back into Rust. Without it, `panel show ok` only means the HWND exists.
+static FRONTEND_REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// The collapsed pill before the frontend has measured it, in logical
 /// pixels: about the macOS collapsed island on a screen without a notch
@@ -38,6 +43,7 @@ pub fn anchoring() -> morrow_platform::compositor::Anchoring {
 }
 
 pub fn create(app: &App) -> tauri::Result<()> {
+    crate::logfile::log("morrow: building panel window");
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::default())
         .title("Morrow")
         .decorations(false)
@@ -55,6 +61,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .inner_size(COLLAPSED.0, COLLAPSED.1)
         .visible(false)
         .build()?;
+    crate::logfile::log("morrow: panel window built");
     // Until the frontend reports the chosen shape, start with the old pill.
     fit(
         &window,
@@ -66,13 +73,21 @@ pub fn create(app: &App) -> tauri::Result<()> {
     // Where the island lives on this desktop, said once at startup so a log
     // answers "why is it not above my fullscreen app?" (#109).
     if let Some(reason) = morrow_platform::compositor::current().reason() {
-        println!("morrow: {reason}");
+        crate::logfile::log(&format!("morrow: {reason}"));
     }
     #[cfg(windows)]
     if let Err(error) = crate::windows_panel::install(&window) {
-        eprintln!("morrow: the panel's Windows hooks were not installed: {error}");
+        crate::logfile::err(&format!(
+            "morrow: the panel's Windows hooks were not installed: {error}"
+        ));
     }
-    window.show()
+    crate::logfile::log("morrow: showing panel");
+    let shown = window.show();
+    crate::logfile::log(&format!(
+        "morrow: panel show {}",
+        if shown.is_ok() { "ok" } else { "failed" }
+    ));
+    shown
 }
 
 /// The frontend's measure of the island, in logical pixels. `radii` is the
@@ -90,6 +105,9 @@ pub fn set_island_size(
     radii: Option<morrow_platform::panel::Radii>,
     shoulders: Option<i32>,
 ) -> Result<(), String> {
+    if !FRONTEND_REPORTED.swap(true, Ordering::Relaxed) {
+        crate::logfile::log("morrow: frontend reported island size");
+    }
     if !(width.is_finite() && height.is_finite() && width >= 1.0 && height >= 1.0) {
         return Err(format!("not an island size: {width}×{height}"));
     }

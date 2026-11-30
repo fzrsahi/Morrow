@@ -123,6 +123,17 @@ pub fn anchoring(compositor: Option<Compositor>, packaged_as_appimage: bool) -> 
 
 /// The answer for the machine this runs on.
 pub fn current() -> Anchoring {
+    #[cfg(windows)]
+    {
+        // There is no X11 or Wayland session to detect here. Windows uses the
+        // ordinary always-on-top window path, not layer-shell anchoring, so
+        // saying "no display" would be a false alarm in the startup log.
+        return Anchoring::Unavailable(
+            "Windows uses a normal always-on-top window; layer-shell anchoring does not apply"
+                .to_owned(),
+        );
+    }
+    #[cfg(not(windows))]
     anchoring(
         Compositor::detect(&|name| std::env::var(name).ok()),
         std::env::var_os("APPIMAGE").is_some(),

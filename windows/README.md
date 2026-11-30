@@ -8,6 +8,7 @@ Windows backends selected by `#[cfg]` in `morrow-platform`
 | Path | What it is |
 |---|---|
 | `ci/check.sh` | The Windows lane: type-checks five crates for `x86_64-pc-windows-msvc` with `cargo-xwin`. Runs on every PR; the W-001…W-009 gates themselves need a Windows host. |
+| `../scripts/ci/windows-package.sh` | Builds the frontend, the Windows bridge sidecar and the NSIS installer on a Windows host, then writes `SHA256SUMS.txt` (#486). |
 | `../shared/desktop/src-tauri/tauri.conf.json` | The NSIS bundle: per-user install mode, `icons/icon.ico`, and the `externalBin` the Linux packager passes. |
 
 ## The .NET app that used to live here

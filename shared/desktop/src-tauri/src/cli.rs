@@ -12,7 +12,6 @@
 use std::process::ExitCode;
 
 
-#[cfg(unix)]
 use morrow_platform::hooks;
 use morrow_platform::hooks::Report;
 use morrow_platform::kimi;

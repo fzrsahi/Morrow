@@ -89,6 +89,8 @@ cargo tauri build --bundles nsis
 
 The NSIS bundle is configured for a per-user install. Beta builds are unsigned, so Windows SmartScreen shows a warning until you choose More info and Run anyway. The per-user NSIS decision and deferred beta signing are recorded in `.agents/memory/`.
 
+For a beta artifact with a pinned version and a checksum, run `bash scripts/ci/windows-package.sh 0.1.0-beta.1` from the repository root instead. It writes `dist/windows/*.exe` and `SHA256SUMS.txt`. `docs/windows-beta-releases.md` has the tester instructions and the proposed pre-release CI job.
+
 ### Known limits
 
 - The installer currently hooks Claude Code only. Other tools have no Windows config paths yet.
