@@ -65,3 +65,33 @@ fn a_refused_socket_names_the_path_and_its_detail() {
         &TunnelStatus::Failed(problem.message_en())
     );
 }
+
+/// Mirrors `RemoteManagerTests.testALateInstallFailureLeavesANewerTunnelAlone`:
+/// an install result without a socket problem is also old news after a
+/// reconnect, and must not fail the newer attempt.
+#[test]
+fn a_late_non_socket_install_failure_leaves_the_newer_connect_alone() {
+    let mut state = TunnelState::default();
+    let old = state.begin_connect(false);
+    state.connected(old);
+    let new = state.begin_connect(false);
+    state.failed(old, "cannot write settings");
+    assert_eq!(state.status(), &TunnelStatus::Connecting);
+    state.connected(new);
+    assert_eq!(state.status(), &TunnelStatus::Connected);
+}
+
+/// Mirrors `RemoteManagerTests.testALateSuccessfulInstallDoesNotOverwriteARetry`:
+/// no install result may revive a host whose tunnel has already failed.
+#[test]
+fn an_install_result_after_a_tunnel_failure_stays_quiet() {
+    let mut state = TunnelState::default();
+    let generation = state.begin_connect(false);
+    state.connected(generation);
+    state.failed(generation, "ssh exited (255)");
+    state.connected(generation);
+    assert_eq!(
+        state.status(),
+        &TunnelStatus::Failed("ssh exited (255)".into())
+    );
+}
