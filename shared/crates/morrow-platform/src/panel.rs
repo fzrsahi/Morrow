@@ -157,3 +157,127 @@ impl Panel {
         contains_shape(self.island, self.radii, self.shoulders, x, y)
     }
 }
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    fn bounded_rect() -> Rect {
+        let x: i32 = kani::any();
+        let y: i32 = kani::any();
+        let width: i32 = kani::any();
+        let height: i32 = kani::any();
+        kani::assume((-1_024..=1_024).contains(&x));
+        kani::assume((-1_024..=1_024).contains(&y));
+        kani::assume((1..=1_024).contains(&width));
+        kani::assume((1..=1_024).contains(&height));
+        Rect::new(x, y, width, height)
+    }
+
+    fn bounded_radii() -> Radii {
+        let tl: i32 = kani::any();
+        let tr: i32 = kani::any();
+        let bl: i32 = kani::any();
+        let br: i32 = kani::any();
+        kani::assume((0..=512).contains(&tl));
+        kani::assume((0..=512).contains(&tr));
+        kani::assume((0..=512).contains(&bl));
+        kani::assume((0..=512).contains(&br));
+        Radii::new(tl, tr, bl, br)
+    }
+
+    #[kani::proof]
+    fn panel_box_containment_and_center() {
+        let rect = bounded_rect();
+        let radii = bounded_radii();
+        let shoulders: i32 = kani::any();
+        kani::assume((0..=512).contains(&shoulders));
+
+        let px: i32 = kani::any();
+        let py: i32 = kani::any();
+        kani::assume((-2_048..=2_048).contains(&px));
+        kani::assume((-2_048..=2_048).contains(&py));
+
+        let hit = contains_shape(rect, radii, shoulders, px, py);
+        if hit {
+            assert!(rect.contains(px, py));
+        }
+
+        // The geometric center of any >= 2x2 island must stay clickable when
+        // shoulders are narrower than half the island width.
+        if rect.width >= 2 && rect.height >= 2 && shoulders < rect.width / 2 {
+            let cx = rect.x + rect.width / 2;
+            let cy = rect.y + rect.height / 2;
+            assert!(contains_shape(rect, radii, shoulders, cx, cy));
+        }
+    }
+
+    #[kani::proof]
+    fn panel_rounded_corners_let_clicks_through() {
+        let x: i32 = kani::any();
+        let y: i32 = kani::any();
+        let width: i32 = kani::any();
+        let height: i32 = kani::any();
+        kani::assume((-64..=64).contains(&x));
+        kani::assume((-64..=64).contains(&y));
+        kani::assume((4..=64).contains(&width));
+        kani::assume((4..=64).contains(&height));
+        let rect = Rect::new(x, y, width, height);
+
+        let tl: i32 = kani::any();
+        let tr: i32 = kani::any();
+        let bl: i32 = kani::any();
+        let br: i32 = kani::any();
+        kani::assume((0..=32).contains(&tl));
+        kani::assume((0..=32).contains(&tr));
+        kani::assume((0..=32).contains(&bl));
+        kani::assume((0..=32).contains(&br));
+        let radii = Radii::new(tl, tr, bl, br);
+
+        let corner: u8 = kani::any();
+        kani::assume(corner < 4);
+
+        let (px, py, r) = match corner {
+            0 => (rect.x, rect.y, radii.top_left),
+            1 => (rect.right() - 1, rect.y, radii.top_right),
+            2 => (rect.x, rect.bottom() - 1, radii.bottom_left),
+            _ => (rect.right() - 1, rect.bottom() - 1, radii.bottom_right),
+        };
+
+        // Any corner radius >= 2 must keep the outer corner pixel transparent
+        // so clicks pass through to the window behind (#106, #182).
+        let hit = contains_shape(rect, radii, 0, px, py);
+        if r >= 2 {
+            assert!(!hit);
+        } else if r == 0 {
+            assert!(hit);
+        }
+    }
+
+    #[kani::proof]
+    fn panel_shoulder_cutouts_exclude_clicks() {
+        let rect = bounded_rect();
+        let radii = bounded_radii();
+        let shoulders: i32 = kani::any();
+        kani::assume((1..=512).contains(&shoulders));
+
+        let px: i32 = kani::any();
+        let py: i32 = kani::any();
+        kani::assume((rect.x..rect.right()).contains(&px));
+        kani::assume((rect.y..rect.bottom()).contains(&py));
+
+        if py < rect.y + shoulders && (px < rect.x + shoulders || px >= rect.right() - shoulders) {
+            assert!(!contains_shape(rect, radii, shoulders, px, py));
+        }
+    }
+
+    #[kani::proof]
+    fn panel_unbounded_i32_no_overflow() {
+        let rect = Rect::new(kani::any(), kani::any(), kani::any(), kani::any());
+        let radii = Radii::new(kani::any(), kani::any(), kani::any(), kani::any());
+        let shoulders: i32 = kani::any();
+        let px: i32 = kani::any();
+        let py: i32 = kani::any();
+        let _ = contains_shape(rect, radii, shoulders, px, py);
+    }
+}
