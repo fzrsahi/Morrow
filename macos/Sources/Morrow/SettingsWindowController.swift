@@ -21,7 +21,11 @@ class SettingsWindowController {
         // Switch to regular activation policy so the window can receive focus
         NSApp.setActivationPolicy(.regular)
         // Use the theme-appropriate app icon so Dock & ⌘Tab match the user's UI theme.
-        NSApp.applicationIconImage = Self.appIcon(for: StatusItemController.currentTheme())
+        let theme = StatusItemController.currentTheme()
+        Self.applyDockIcon(for: theme)
+        DispatchQueue.main.async {
+            Self.applyDockIcon(for: StatusItemController.currentTheme())
+        }
 
         if let window = window {
             if let page {
@@ -54,6 +58,10 @@ class SettingsWindowController {
                 self?.clearCloseObserver()
                 DispatchQueue.main.async {
                     NSApp.setActivationPolicy(.accessory)
+                    Self.applyDockIcon(for: StatusItemController.currentTheme())
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        Self.applyDockIcon(for: StatusItemController.currentTheme())
+                    }
                 }
             }
         }
@@ -106,6 +114,20 @@ class SettingsWindowController {
         case .pixel:
             return pixelAppIcon()
         }
+    }
+
+    static func applyDockIcon(for theme: IslandUITheme) {
+        let icon = appIcon(for: theme)
+        NSApp.applicationIconImage = icon
+        let tileSize = NSApp.dockTile.size
+        let frameSize = (tileSize.width > 0 && tileSize.height > 0)
+            ? tileSize
+            : NSSize(width: 128, height: 128)
+        let imageView = NSImageView(frame: NSRect(origin: .zero, size: frameSize))
+        imageView.image = icon
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        NSApp.dockTile.contentView = imageView
+        NSApp.dockTile.display()
     }
 
     /// Crisp 256×256 Modern Tomo icon for Dock / ⌘Tab when `islandUITheme == .modern`.

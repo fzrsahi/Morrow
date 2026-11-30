@@ -70,28 +70,38 @@ final class IdleMascotTests: XCTestCase {
         }
     }
 
-    func testTomoRendersAcrossStatusesInBothThemes() throws {
+    func testTomoIdleExpressionsAnimateDistinctlyInBothThemes() throws {
+        let sampleTimes: [(name: String, time: Double)] = [
+            ("happy", 0.0),
+            ("blink", 1.35),
+            ("glanceLeft", 2.8),
+            ("glanceRight", 3.6),
+            ("wink", 5.8),
+        ]
         for theme in [IslandUITheme.modern, IslandUITheme.pixel] {
             let suite = try XCTUnwrap(UserDefaults(suiteName: suiteName))
             suite.set(theme.rawValue, forKey: SettingsKey.islandUITheme)
 
-            var renders: [CGImage] = []
-            for status in [AgentStatus.idle, AgentStatus.processing, AgentStatus.waitingApproval] {
-                let mascot = MascotView(source: IdleMascotSource.morrow, status: status, size: 27)
+            var signatures: [String: [UInt8]] = [:]
+            for sample in sampleTimes {
+                let mascot = MascotView(source: IdleMascotSource.morrow, status: .idle, size: 27)
                     .environment(\.mascotAnimationsActive, false)
-                    .environment(\.mascotStaticTime, 0.35)
+                    .environment(\.mascotStaticTime, sample.time)
                     .defaultAppStorage(suite)
                 let image = try XCTUnwrap(OffscreenRender.rasterize(mascot, scale: 3))
                 let cov = tomoCoverage(image)
-                XCTAssertGreaterThan(cov.opaque, 500, "Tomo must render for \(status) in \(theme)")
+                XCTAssertGreaterThan(cov.opaque, 500, "Tomo must render for \(sample.name) in \(theme)")
                 XCTAssertGreaterThan(cov.shell, 200)
                 XCTAssertGreaterThan(cov.screen, 100)
-                renders.append(image)
+                XCTAssertGreaterThan(cov.cyan, 30)
+                signatures[sample.name] = cyanPixelSignature(image)
             }
-            XCTAssertNotEqual(
-                pixelAlphaSignature(renders[0]),
-                pixelAlphaSignature(renders[2]),
-                "Tomo waitingApproval must differ from idle in \(theme)"
+
+            let uniqueFaces = Set(signatures.values)
+            XCTAssertEqual(
+                uniqueFaces.count,
+                sampleTimes.count,
+                "All 5 Tomo standby expressions must produce distinct faces in \(theme)"
             )
         }
     }
@@ -177,6 +187,25 @@ final class IdleMascotTests: XCTestCase {
         XCTAssertLessThanOrEqual(alphaAt(modernCG, x: 10, y: 10), 16)
         XCTAssertLessThanOrEqual(alphaAt(pixelCG, x: 10, y: 10), 16)
         XCTAssertNotEqual(pixelAlphaSignature(modernCG), pixelAlphaSignature(pixelCG))
+    }
+
+    func testApplyDockIconUpdatesApplicationIconAndDockTile() throws {
+        SettingsWindowController.applyDockIcon(for: .pixel)
+        let pixelAppIcon = try XCTUnwrap(NSApp.applicationIconImage)
+        let pixelTileView = try XCTUnwrap(NSApp.dockTile.contentView as? NSImageView)
+        let pixelTileImage = try XCTUnwrap(pixelTileView.image)
+        let pixelAppCG = try XCTUnwrap(pixelAppIcon.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let pixelTileCG = try XCTUnwrap(pixelTileImage.cgImage(forProposedRect: nil, context: nil, hints: nil))
+
+        SettingsWindowController.applyDockIcon(for: .modern)
+        let modernAppIcon = try XCTUnwrap(NSApp.applicationIconImage)
+        let modernTileView = try XCTUnwrap(NSApp.dockTile.contentView as? NSImageView)
+        let modernTileImage = try XCTUnwrap(modernTileView.image)
+        let modernAppCG = try XCTUnwrap(modernAppIcon.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let modernTileCG = try XCTUnwrap(modernTileImage.cgImage(forProposedRect: nil, context: nil, hints: nil))
+
+        XCTAssertNotEqual(pixelAlphaSignature(pixelAppCG), pixelAlphaSignature(modernAppCG))
+        XCTAssertNotEqual(pixelAlphaSignature(pixelTileCG), pixelAlphaSignature(modernTileCG))
     }
 
     /// Default behaviour stays intact: agents on keeps the configured idle mascot.
@@ -296,6 +325,32 @@ final class IdleMascotTests: XCTestCase {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         let pixels = data.assumingMemoryBound(to: UInt8.self)
         return Int(pixels[(y * width + x) * 4 + 3])
+    }
+
+    private func cyanPixelSignature(_ image: CGImage) -> [UInt8] {
+        let width = image.width, height = image.height
+        guard let context = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let data = context.data else { return [] }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = data.assumingMemoryBound(to: UInt8.self)
+        var sig: [UInt8] = []
+        sig.reserveCapacity(width * height)
+        for offset in stride(from: 0, to: width * height * 4, by: 4) {
+            let alpha = Int(pixels[offset + 3])
+            let red = Int(pixels[offset])
+            let green = Int(pixels[offset + 1])
+            let blue = Int(pixels[offset + 2])
+            let isCyan = alpha > 16 && (130...200).contains(red) && green > 215 && blue > 235
+            sig.append(isCyan ? 1 : 0)
+        }
+        return sig
     }
 
     private func pixelAlphaSignature(_ image: CGImage) -> [UInt8] {

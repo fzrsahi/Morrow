@@ -67,7 +67,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private func syncThemeIcons() {
         let theme = Self.currentTheme()
         statusItem?.button?.image = Self.menuBarIcon(theme: theme)
-        NSApp.applicationIconImage = SettingsWindowController.appIcon(for: theme)
+        SettingsWindowController.applyDockIcon(for: theme)
     }
 
     private func showStatusItem() {
@@ -81,7 +81,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
                 button.action = #selector(handleStatusButtonClick(_:))
                 button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             }
-            NSApp.applicationIconImage = SettingsWindowController.appIcon(for: Self.currentTheme())
+            SettingsWindowController.applyDockIcon(for: Self.currentTheme())
             statusItem = item
         }
     }

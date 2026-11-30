@@ -3159,7 +3159,7 @@ private struct MascotsPage: View {
     private let tomoMascot: (name: String, source: String, desc: String, color: Color) = (
         "Tomo",
         IdleMascotSource.morrow,
-        "Morrow Official Mascot (Modern & Pixel)",
+        "Morrow Official Standby Mascot (Modern & 16-bit Pixel)",
         Color(red: 0.49, green: 0.83, blue: 0.99)
     )
 
@@ -3206,13 +3206,6 @@ private struct MascotsPage: View {
     var body: some View {
         Form {
             Section {
-                Picker(l10n["preview_status"], selection: $previewStatus) {
-                    Text(l10n["processing"]).tag(AgentStatus.processing)
-                    Text(l10n["idle"]).tag(AgentStatus.idle)
-                    Text(l10n["waiting_approval"]).tag(AgentStatus.waitingApproval)
-                }
-                .pickerStyle(.segmented)
-
                 HStack {
                     Text(l10n["mascot_speed"])
                     Spacer()
@@ -3246,12 +3239,19 @@ private struct MascotsPage: View {
                     source: tomoMascot.source,
                     desc: tomoMascot.desc,
                     color: tomoMascot.color,
-                    status: previewStatus,
+                    status: .idle,
                     badge: "MORROW"
                 )
             }
 
-            Section {
+            Section("Agent Mascots") {
+                Picker(l10n["preview_status"], selection: $previewStatus) {
+                    Text(l10n["processing"]).tag(AgentStatus.processing)
+                    Text(l10n["idle"]).tag(AgentStatus.idle)
+                    Text(l10n["waiting_approval"]).tag(AgentStatus.waitingApproval)
+                }
+                .pickerStyle(.segmented)
+
                 ForEach(mascotList, id: \.source) { mascot in
                     MascotRow(
                         name: mascot.name,
