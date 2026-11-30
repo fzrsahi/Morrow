@@ -21,6 +21,7 @@ final class SSHForwarder {
     private var process: Process?
     private var stderrPipe: Pipe?
     private var generation: UInt64 = 0
+    private(set) var bufferedStderrLines: [String] = []
 
     func connect(host: RemoteHost, localSocketPath: String, remoteSocketPath: String) {
         disconnect()
@@ -44,7 +45,7 @@ final class SSHForwarder {
         // host is unreachable. The tunnel starts only after cleanup returns, so the
         // -R bind never races the leftover socket.
         let cleanupArguments = Self.cleanupArguments(host: host, remoteSocketPath: remoteSocketPath)
-        let cleanupEnvironment = buildEnvironment(host: host)
+        let cleanupEnvironment = Self.buildEnvironment(host: host)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             Self.runCleanup(arguments: cleanupArguments, environment: cleanupEnvironment)
             DispatchQueue.main.async { [weak self] in
@@ -71,7 +72,7 @@ final class SSHForwarder {
         process.arguments = Self.tunnelArguments(host: host, localSocketPath: localSocketPath, remoteSocketPath: remoteSocketPath)
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice
-        process.environment = buildEnvironment(host: host)
+        process.environment = Self.buildEnvironment(host: host)
 
         let stderr = Pipe()
         process.standardError = stderr
@@ -87,9 +88,13 @@ final class SSHForwarder {
                 self.stderrPipe?.fileHandleForReading.readabilityHandler = nil
                 self.stderrPipe = nil
                 self.process = nil
-                if case .disconnected = self.status { return }
-                let code = proc.terminationStatus
-                self.status = .failed("ssh exited (\(code))")
+                switch self.status {
+                case .disconnected, .failed:
+                    return
+                case .connecting, .connected:
+                    let code = proc.terminationStatus
+                    self.status = .failed(Self.failureMessage(stderrLines: self.bufferedStderrLines, exitCode: code))
+                }
             }
         }
 
@@ -102,10 +107,15 @@ final class SSHForwarder {
                 guard let self else { return }
                 guard self.generation == currentGeneration else { return }
                 guard let process else { return }
-                if process.isRunning {
-                    self.status = .connected
-                } else if case .connecting = self.status {
-                    self.status = .failed("ssh exited (\(process.terminationStatus))")
+                switch self.status {
+                case .disconnected, .failed:
+                    return
+                case .connecting, .connected:
+                    if process.isRunning {
+                        self.status = .connected
+                    } else {
+                        self.status = .failed(Self.failureMessage(stderrLines: self.bufferedStderrLines, exitCode: process.terminationStatus))
+                    }
                 }
             }
         } catch {
@@ -118,6 +128,7 @@ final class SSHForwarder {
     func disconnect() {
         stderrPipe?.fileHandleForReading.readabilityHandler = nil
         stderrPipe = nil
+        bufferedStderrLines.removeAll()
 
         if let process {
             status = .disconnected
@@ -227,14 +238,33 @@ final class SSHForwarder {
     /// agents fronted by a password manager (1Password, Bitwarden, etc.) can sign
     /// the handshake even when the GUI app didn't inherit the env var from a shell.
     /// See issue #81.
-    private func buildEnvironment(host: RemoteHost) -> [String: String] {
-        var env = ProcessInfo.processInfo.environment
+    nonisolated static func buildEnvironment(
+        host: RemoteHost,
+        base: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [String: String] {
+        var env = base
         let trimmed = host.authSocket.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty {
             let expanded = (trimmed as NSString).expandingTildeInPath
             env["SSH_AUTH_SOCK"] = expanded
         }
         return env
+    }
+
+    nonisolated static func failureMessage(stderrLines: [String], exitCode: Int32) -> String {
+        stderrLines.isEmpty ? "ssh exited (\(exitCode))" : stderrLines.joined(separator: " | ")
+    }
+
+    func appendStderrOutput(_ text: String) {
+        let lines = text
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return }
+        bufferedStderrLines.append(contentsOf: lines)
+        if bufferedStderrLines.count > 8 {
+            bufferedStderrLines.removeFirst(bufferedStderrLines.count - 8)
+        }
     }
 
     private func startStderrMonitor(_ pipe: Pipe, generation: UInt64) {
@@ -250,15 +280,13 @@ final class SSHForwarder {
                 return
             }
             guard let text = String(data: data, encoding: .utf8) else { return }
-            let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !message.isEmpty else { return }
+            let hasContent = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard hasContent else { return }
 
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard self.generation == generation else { return }
-                if case .connecting = self.status {
-                    self.status = .failed(message)
-                }
+                self.appendStderrOutput(text)
             }
         }
     }

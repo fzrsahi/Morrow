@@ -731,4 +731,23 @@ final class RemoteInstallerHookMergeTests: XCTestCase {
         process.waitUntilExit()
         return try JSONSerialization.jsonObject(with: out)
     }
+
+    func testInvalidJSONInClaudeAndQoderPreservesOriginalBytesAndReportsSkipped() throws {
+        let claudeURL = sandboxHome.appendingPathComponent(".claude/settings.json")
+        let qoderURL = sandboxHome.appendingPathComponent(".qoder/settings.json")
+        try FileManager.default.createDirectory(at: claudeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: qoderURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let claudeOriginal = Data("{\n  // JSONC comment that must not be wiped\n  \"hooks\": {}\n}\n".utf8)
+        let qoderOriginal = Data("[1, 2, 3]\n".utf8)
+        try claudeOriginal.write(to: claudeURL)
+        try qoderOriginal.write(to: qoderURL)
+
+        let status = try runConfigureScript()
+
+        XCTAssertTrue(status.contains("Claude skipped (invalid JSON)"), status)
+        XCTAssertTrue(status.contains("Qoder skipped (invalid JSON)"), status)
+        XCTAssertEqual(try Data(contentsOf: claudeURL), claudeOriginal)
+        XCTAssertEqual(try Data(contentsOf: qoderURL), qoderOriginal)
+    }
 }

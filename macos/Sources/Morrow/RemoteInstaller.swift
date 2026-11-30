@@ -522,9 +522,10 @@ def _display_path(path):
 def ensure_json(path):
     if path.exists():
         try:
-            return json.loads(path.read_text())
+            data = json.loads(path.read_text())
+            return data if isinstance(data, dict) else None
         except Exception:
-            return {}
+            return None
     return {}
 
 def strip_json_comments(text):
@@ -924,6 +925,8 @@ def install_claude():
 
     settings_path = claude_root / "settings.json"
     data = ensure_json(settings_path)
+    if data is None:
+        return "Claude skipped (invalid JSON)"
     hooks = data.get("hooks") or {}
     remove_our_hooks(hooks)
 
@@ -957,6 +960,8 @@ def install_qoder():
 
     settings_path = qoder_root / "settings.json"
     data = ensure_json(settings_path)
+    if data is None:
+        return "Qoder skipped (invalid JSON)"
     hooks = data.get("hooks") or {}
     remove_our_hooks(hooks)
 
@@ -1515,6 +1520,8 @@ def install_codex():
 
     hooks_path = codex_root / "hooks.json"
     data = ensure_json(hooks_path)
+    if data is None:
+        return "Codex skipped (invalid JSON)"
     hooks = data.get("hooks") or {}
     remove_our_hooks(hooks)
 
@@ -1549,6 +1556,8 @@ def install_codebuddy():
 
     settings_path = codebuddy_root / "settings.json"
     data = ensure_json(settings_path)
+    if data is None:
+        return "CodeBuddy skipped (invalid JSON)"
     hooks = data.get("hooks") or {}
     remove_our_hooks(hooks)
 
@@ -1640,8 +1649,9 @@ def install_custom():
             results.append(cli["name"] + " skipped (config dir not found: " + _display_path(config_path.parent) + ")")
             continue
         data = ensure_json(config_path)
-        if not isinstance(data, dict):
-            data = {}
+        if data is None:
+            results.append(cli["name"] + " skipped (invalid JSON)")
+            continue
         hooks = data.get(cli["config_key"])
         if not isinstance(hooks, dict):
             hooks = {}
@@ -1674,6 +1684,7 @@ print(" · ".join(parts))
             let process = Process()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
             process.arguments = sshArguments(host: host) + [command]
+            process.environment = SSHForwarder.buildEnvironment(host: host)
 
             let stdout = Pipe()
             let stderr = Pipe()

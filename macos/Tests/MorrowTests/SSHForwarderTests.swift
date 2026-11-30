@@ -222,4 +222,69 @@ final class SSHForwarderTests: XCTestCase {
         )
         XCTAssertEqual(forwarder.status, .failed("invalid host"))
     }
+
+    // MARK: - buildEnvironment
+
+    func testBuildEnvironmentSetsSSHAuthSockWithTildeExpansion() {
+        let host = RemoteHost(
+            name: "test",
+            host: "10.0.0.1",
+            authSocket: "  ~/Library/Group Containers/agent.sock  "
+        )
+        let env = SSHForwarder.buildEnvironment(
+            host: host,
+            base: ["PATH": "/usr/bin", "SSH_AUTH_SOCK": "/tmp/old.sock"]
+        )
+        let expected = ("~/Library/Group Containers/agent.sock" as NSString).expandingTildeInPath
+        XCTAssertEqual(env["SSH_AUTH_SOCK"], expected)
+        XCTAssertFalse(expected.hasPrefix("~"))
+        XCTAssertEqual(env["PATH"], "/usr/bin")
+    }
+
+    func testBuildEnvironmentPreservesBaseWhenAuthSocketEmpty() {
+        let host = RemoteHost(name: "test", host: "10.0.0.1", authSocket: "   ")
+        let withSock = SSHForwarder.buildEnvironment(host: host, base: ["SSH_AUTH_SOCK": "/tmp/existing.sock"])
+        XCTAssertEqual(withSock["SSH_AUTH_SOCK"], "/tmp/existing.sock")
+
+        let withoutSock = SSHForwarder.buildEnvironment(host: host, base: ["PATH": "/usr/bin"])
+        XCTAssertNil(withoutSock["SSH_AUTH_SOCK"])
+    }
+
+    // MARK: - failureMessage & stderr buffering
+
+    func testFailureMessageFormatsBufferedLinesOrExitCode() {
+        XCTAssertEqual(SSHForwarder.failureMessage(stderrLines: [], exitCode: 255), "ssh exited (255)")
+        XCTAssertEqual(
+            SSHForwarder.failureMessage(stderrLines: ["Permission denied (publickey)."], exitCode: 255),
+            "Permission denied (publickey)."
+        )
+        XCTAssertEqual(
+            SSHForwarder.failureMessage(stderrLines: ["Warning: Permanently added", "Connection refused"], exitCode: 255),
+            "Warning: Permanently added | Connection refused"
+        )
+    }
+
+    func testStderrBufferingTrimsCapsAtEightLinesAndResetsOnDisconnect() {
+        let forwarder = SSHForwarder()
+        forwarder.appendStderrOutput("  \n\n")
+        XCTAssertTrue(forwarder.bufferedStderrLines.isEmpty)
+
+        forwarder.appendStderrOutput("  line 1  \nline 2\n   \nline 3")
+        for idx in 4...10 {
+            forwarder.appendStderrOutput("line \(idx)")
+        }
+
+        XCTAssertEqual(
+            forwarder.bufferedStderrLines,
+            ["line 3", "line 4", "line 5", "line 6", "line 7", "line 8", "line 9", "line 10"]
+        )
+        XCTAssertEqual(
+            SSHForwarder.failureMessage(stderrLines: forwarder.bufferedStderrLines, exitCode: 1),
+            "line 3 | line 4 | line 5 | line 6 | line 7 | line 8 | line 9 | line 10"
+        )
+
+        forwarder.disconnect()
+        XCTAssertTrue(forwarder.bufferedStderrLines.isEmpty)
+        XCTAssertEqual(forwarder.status, .disconnected)
+    }
 }
