@@ -170,6 +170,7 @@ struct CustomCLIConfig: Codable, Identifiable, Equatable {
 }
 
 struct ConfigInstaller {
+    private static let writeLock = NSRecursiveLock()
     private static let codeislandDir = NSHomeDirectory() + "/.codeisland"
     private static let bridgePath = codeislandDir + "/codeisland-bridge"
     private static let hookScriptPath = codeislandDir + "/codeisland-hook.sh"
@@ -1072,6 +1073,8 @@ struct ConfigInstaller {
     // MARK: - Install / Uninstall
 
     static func install() -> Bool {
+        writeLock.lock()
+        defer { writeLock.unlock() }
         let fm = FileManager.default
 
         // Ensure ~/.codeisland, a folder of this user's alone
@@ -1334,22 +1337,34 @@ struct ConfigInstaller {
     static func isCodexInstalled() -> Bool { isInstalled(source: "codex") }
 
     /// Whether a CLI is enabled by user (UserDefaults). Default: true.
-    static func isEnabled(source: String) -> Bool {
+    static func isEnabled(source: String, defaults: UserDefaults = .standard) -> Bool {
         let key = "cli_enabled_\(source)"
-        if UserDefaults.standard.object(forKey: key) == nil { return true }
-        return UserDefaults.standard.bool(forKey: key)
+        if defaults.object(forKey: key) == nil { return true }
+        return defaults.bool(forKey: key)
     }
 
     /// Toggle a single CLI on/off: installs or uninstalls its hooks.
     @discardableResult
-    static func setEnabled(source: String, enabled: Bool) -> Bool {
-        UserDefaults.standard.set(enabled, forKey: "cli_enabled_\(source)")
+    static func setEnabled(
+        source: String,
+        enabled: Bool,
+        defaults: UserDefaults = .standard,
+        hookScriptPath: String = hookScriptPath,
+        bridgeDestinationPath: String = bridgePath,
+        openclawDir: String = openclawDir,
+        openclawPluginDir: String = openclawPluginDir,
+        openclawConfigPath: String = openclawConfigPath
+    ) -> Bool {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+
+        defaults.set(enabled, forKey: "cli_enabled_\(source)")
         let fm = FileManager.default
         // Claude / Codex / Grok: the switch covers the extra config roots too.
         applySourceToggleToExtraConfigDirs(source: source, enabled: enabled, fm: fm)
         if enabled {
-            installHookScript(fm: fm)
-            installBridgeBinary(fm: fm)
+            installHookScript(fm: fm, path: hookScriptPath)
+            installBridgeBinary(fm: fm, destinationPath: bridgeDestinationPath)
             if source == "aiwork" || source == "aiwork-cli" {
                 // Daemon session watch — no hook files; AppState starts the watcher.
                 return true
@@ -1365,6 +1380,14 @@ struct ConfigInstaller {
             }
             if source == "omp" {
                 return installOmpExtension(fm: fm)
+            }
+            if source == "openclaw" {
+                return installOpenclawPlugin(
+                    openclawDir: openclawDir,
+                    openclawPluginDir: openclawPluginDir,
+                    openclawConfigPath: openclawConfigPath,
+                    fm: fm
+                )
             }
             guard let cli = allCLIs.first(where: { $0.source == source }) else { return false }
             if cli.source == "claude" {
@@ -1390,6 +1413,12 @@ struct ConfigInstaller {
                 uninstallPiExtension(fm: fm)
             } else if source == "omp" {
                 uninstallOmpExtension(fm: fm)
+            } else if source == "openclaw" {
+                uninstallOpenclawPlugin(
+                    openclawPluginDir: openclawPluginDir,
+                    openclawConfigPath: openclawConfigPath,
+                    fm: fm
+                )
             } else if let cli = allCLIs.first(where: { $0.source == source }) {
                 if cli.source == "traecli" {
                     uninstallTraecliHooks(fm: fm)
@@ -1406,15 +1435,27 @@ struct ConfigInstaller {
     }
 
     /// Check all installed CLIs and repair missing hooks. Returns names of repaired CLIs.
-    static func verifyAndRepair() -> [String] {
+    static func verifyAndRepair(
+        clis: [CLIConfig] = allCLIs,
+        defaults: UserDefaults = .standard,
+        hookScriptPath: String = hookScriptPath,
+        bridgeDestinationPath: String = bridgePath,
+        openclawDir: String = openclawDir,
+        openclawPluginDir: String = openclawPluginDir,
+        openclawConfigPath: String = openclawConfigPath,
+        includeExtras: Bool = true
+    ) -> [String] {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+
         let fm = FileManager.default
         // Ensure bridge binary and hook script are current
-        installBridgeBinary(fm: fm)
-        installHookScript(fm: fm)
+        installBridgeBinary(fm: fm, destinationPath: bridgeDestinationPath)
+        installHookScript(fm: fm, path: hookScriptPath)
 
         var repaired: [String] = []
-        for cli in allCLIs {
-            guard isEnabled(source: cli.source) else { continue }
+        for cli in clis {
+            guard isEnabled(source: cli.source, defaults: defaults) else { continue }
             let dirExists: Bool
             if cli.format == .copilot {
                 dirExists = fm.fileExists(atPath: NSHomeDirectory() + "/.copilot")
@@ -1426,6 +1467,8 @@ struct ConfigInstaller {
                 dirExists = fm.fileExists(atPath: piAgentDir)
             } else if cli.source == "omp" {
                 dirExists = fm.fileExists(atPath: ompAgentDir)
+            } else if cli.source == "openclaw" {
+                dirExists = fm.fileExists(atPath: openclawDir)
             } else if cli.format == .zcode {
                 // Config lives one level below the app's real root (#245).
                 dirExists = fm.fileExists(atPath: NSHomeDirectory() + "/.zcode")
@@ -1473,6 +1516,19 @@ struct ConfigInstaller {
                 }
                 continue
             }
+            if cli.source == "openclaw" {
+                if isOpenclawPluginInstalled(openclawPluginDir: openclawPluginDir, fm: fm) { continue }
+                if installOpenclawPlugin(
+                    openclawDir: openclawDir,
+                    openclawPluginDir: openclawPluginDir,
+                    openclawConfigPath: openclawConfigPath,
+                    fm: fm
+                ) {
+                    repaired.append(cli.name)
+                }
+                continue
+            }
+            if cli.source == "dsh" { continue }
             if isHooksInstalled(for: cli, fm: fm) { continue }
             // #182: respect a user who deleted some hook events by hand — don't
             // re-add them unless nothing of ours remains or a stale entry needs
@@ -1489,37 +1545,39 @@ struct ConfigInstaller {
                 }
             }
         }
-        // Codex config.toml: ensure hooks = true
-        if isEnabled(source: "codex"),
-           fm.fileExists(atPath: codexHome()) {
-            if !enableCodexHooksConfig(fm: fm) {
-                repaired.removeAll { $0 == "Codex" }
+        if includeExtras {
+            // Codex config.toml: ensure hooks = true
+            if isEnabled(source: "codex", defaults: defaults),
+               fm.fileExists(atPath: codexHome()) {
+                if !enableCodexHooksConfig(fm: fm) {
+                    repaired.removeAll { $0 == "Codex" }
+                }
             }
-        }
-        repaired.append(contentsOf: repairExtraConfigDirs(fm: fm))
-        // OpenCode plugin
-        if isEnabled(source: "opencode"),
-           fm.fileExists(atPath: (opencodeConfigPath as NSString).deletingLastPathComponent),
-           !isOpencodePluginInstalled(fm: fm) {
-            if installOpencodePlugin(fm: fm) { repaired.append("OpenCode") }
-        }
-        // MiMo Code plugin
-        if isEnabled(source: "mimo"),
-           mimoPresenceDetected(fileManager: fm),
-           !isMimoPluginInstalled(fm: fm) {
-            if installMimoPlugin(fm: fm, present: true) { repaired.append("MiMo") }
-        }
-        // pi extension
-        if isEnabled(source: "pi"),
-           fm.fileExists(atPath: piAgentDir),
-           !isPiExtensionInstalled(fm: fm) {
-            if installPiExtension(fm: fm) { repaired.append("pi") }
-        }
-        // Oh My Pi / OMP extension
-        if isEnabled(source: "omp"),
-           fm.fileExists(atPath: ompAgentDir),
-           !isOmpExtensionInstalled(fm: fm) {
-            if installOmpExtension(fm: fm) { repaired.append("Oh My Pi") }
+            repaired.append(contentsOf: repairExtraConfigDirs(fm: fm))
+            // OpenCode plugin
+            if isEnabled(source: "opencode", defaults: defaults),
+               fm.fileExists(atPath: (opencodeConfigPath as NSString).deletingLastPathComponent),
+               !isOpencodePluginInstalled(fm: fm) {
+                if installOpencodePlugin(fm: fm) { repaired.append("OpenCode") }
+            }
+            // MiMo Code plugin
+            if isEnabled(source: "mimo", defaults: defaults),
+               mimoPresenceDetected(fileManager: fm),
+               !isMimoPluginInstalled(fm: fm) {
+                if installMimoPlugin(fm: fm, present: true) { repaired.append("MiMo") }
+            }
+            // pi extension
+            if isEnabled(source: "pi", defaults: defaults),
+               fm.fileExists(atPath: piAgentDir),
+               !isPiExtensionInstalled(fm: fm) {
+                if installPiExtension(fm: fm) { repaired.append("pi") }
+            }
+            // Oh My Pi / OMP extension
+            if isEnabled(source: "omp", defaults: defaults),
+               fm.fileExists(atPath: ompAgentDir),
+               !isOmpExtensionInstalled(fm: fm) {
+                if installOmpExtension(fm: fm) { repaired.append("Oh My Pi") }
+            }
         }
         return repaired
     }
@@ -3446,6 +3504,9 @@ struct ConfigInstaller {
         executablePath: String? = Bundle.main.executablePath,
         destinationPath: String = bridgePath
     ) -> Bool {
+        writeLock.lock()
+        defer { writeLock.unlock() }
+
         guard let executablePath,
               let srcPath = resolveBridgeSource(executablePath: executablePath, fm: fm) else {
             return false
@@ -3456,19 +3517,20 @@ struct ConfigInstaller {
         let tmpPrefix = destURL.lastPathComponent + ".tmp."
         PrivateFiles.prepareFolder(destDir)
 
+        // Atomic replace: copy to temp file first, then rename (overwrites atomically)
+        let tmpPath = destinationPath + ".tmp.\(ProcessInfo.processInfo.processIdentifier).\(UUID().uuidString)"
+        let tmpFilename = URL(fileURLWithPath: tmpPath).lastPathComponent
+        defer { _ = unlink(tmpPath) }
+
         // Remove stale .tmp.<PID> entries (including broken symlinks from older builds)
         if let entries = try? fm.contentsOfDirectory(atPath: destDir) {
-            for entry in entries where entry.hasPrefix(tmpPrefix) {
+            for entry in entries where entry.hasPrefix(tmpPrefix) && entry != tmpFilename {
                 let stalePath = (destDir as NSString).appendingPathComponent(entry)
                 if unlink(stalePath) != 0 {
                     try? fm.removeItem(atPath: stalePath)
                 }
             }
         }
-
-        // Atomic replace: copy to temp file first, then rename (overwrites atomically)
-        let tmpPath = destinationPath + ".tmp.\(ProcessInfo.processInfo.processIdentifier)"
-        defer { _ = unlink(tmpPath) }
 
         var installed = false
         do {

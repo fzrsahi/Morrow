@@ -137,4 +137,108 @@ final class OpenclawSupportTests: XCTestCase {
         ), "machines without OpenClaw report success and do nothing")
         XCTAssertFalse(FileManager.default.fileExists(atPath: missing))
     }
+
+    // MARK: - Toggle & verifyAndRepair (#510)
+
+    func testSetEnabledTogglesOpenclawPluginWithoutTouchingHome() throws {
+        let suiteName = "openclaw-toggle-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let hookPath = sandbox.appendingPathComponent("codeisland-hook.sh").path
+        let bridgeDest = sandbox.appendingPathComponent("codeisland-bridge").path
+
+        XCTAssertTrue(ConfigInstaller.setEnabled(
+            source: "openclaw",
+            enabled: true,
+            defaults: defaults,
+            hookScriptPath: hookPath,
+            bridgeDestinationPath: bridgeDest,
+            openclawDir: openclawDir,
+            openclawPluginDir: pluginDir,
+            openclawConfigPath: configPath
+        ))
+        XCTAssertTrue(ConfigInstaller.isEnabled(source: "openclaw", defaults: defaults))
+        XCTAssertTrue(ConfigInstaller.isOpenclawPluginInstalled(openclawPluginDir: pluginDir, fm: .default))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: configPath))
+
+        XCTAssertTrue(ConfigInstaller.setEnabled(
+            source: "openclaw",
+            enabled: false,
+            defaults: defaults,
+            hookScriptPath: hookPath,
+            bridgeDestinationPath: bridgeDest,
+            openclawDir: openclawDir,
+            openclawPluginDir: pluginDir,
+            openclawConfigPath: configPath
+        ))
+        XCTAssertFalse(ConfigInstaller.isEnabled(source: "openclaw", defaults: defaults))
+        XCTAssertFalse(ConfigInstaller.isOpenclawPluginInstalled(openclawPluginDir: pluginDir, fm: .default))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: pluginDir))
+    }
+
+    func testVerifyAndRepairInstallsMissingOpenclawPluginAndSkipsDsh() throws {
+        let suiteName = "openclaw-repair-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let hookPath = sandbox.appendingPathComponent("codeisland-hook.sh").path
+        let bridgeDest = sandbox.appendingPathComponent("codeisland-bridge").path
+        let openclawCLI = try XCTUnwrap(ConfigInstaller.allCLIs.first { $0.source == "openclaw" })
+        var dshCLI = try XCTUnwrap(ConfigInstaller.allCLIs.first { $0.source == "dsh" })
+        let sandboxPath = sandbox.path
+        dshCLI.rootOverride = { sandboxPath }
+        try FileManager.default.createDirectory(atPath: dshCLI.dirPath, withIntermediateDirectories: true)
+
+        // First repair installs the missing OpenClaw plugin and leaves DSH untouched.
+        let repaired = ConfigInstaller.verifyAndRepair(
+            clis: [openclawCLI, dshCLI],
+            defaults: defaults,
+            hookScriptPath: hookPath,
+            bridgeDestinationPath: bridgeDest,
+            openclawDir: openclawDir,
+            openclawPluginDir: pluginDir,
+            openclawConfigPath: configPath,
+            includeExtras: false
+        )
+        XCTAssertEqual(repaired, [openclawCLI.name])
+        XCTAssertTrue(ConfigInstaller.isOpenclawPluginInstalled(openclawPluginDir: pluginDir, fm: .default))
+
+        // Second repair is a no-op because OpenClaw is already installed.
+        let second = ConfigInstaller.verifyAndRepair(
+            clis: [openclawCLI, dshCLI],
+            defaults: defaults,
+            hookScriptPath: hookPath,
+            bridgeDestinationPath: bridgeDest,
+            openclawDir: openclawDir,
+            openclawPluginDir: pluginDir,
+            openclawConfigPath: configPath,
+            includeExtras: false
+        )
+        XCTAssertEqual(second, [])
+
+        // When disabled, verifyAndRepair must not reinstall the plugin.
+        XCTAssertTrue(ConfigInstaller.setEnabled(
+            source: "openclaw",
+            enabled: false,
+            defaults: defaults,
+            hookScriptPath: hookPath,
+            bridgeDestinationPath: bridgeDest,
+            openclawDir: openclawDir,
+            openclawPluginDir: pluginDir,
+            openclawConfigPath: configPath
+        ))
+        let whileDisabled = ConfigInstaller.verifyAndRepair(
+            clis: [openclawCLI, dshCLI],
+            defaults: defaults,
+            hookScriptPath: hookPath,
+            bridgeDestinationPath: bridgeDest,
+            openclawDir: openclawDir,
+            openclawPluginDir: pluginDir,
+            openclawConfigPath: configPath,
+            includeExtras: false
+        )
+        XCTAssertEqual(whileDisabled, [])
+        XCTAssertFalse(ConfigInstaller.isOpenclawPluginInstalled(openclawPluginDir: pluginDir, fm: .default))
+    }
 }

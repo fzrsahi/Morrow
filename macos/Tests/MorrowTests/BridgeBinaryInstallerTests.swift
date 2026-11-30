@@ -199,4 +199,35 @@ final class BridgeBinaryInstallerTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: destPath, encoding: .utf8), "EXISTING-BRIDGE")
         XCTAssertEqual(try tmpEntries(in: destDir), [])
     }
+
+    func testConcurrentInstallBridgeBinarySucceedsWithoutLeftoverTempFiles() throws {
+        let layout = try makeExecutableLayout()
+        let realBridge = layout.helpersDir + "/morrow-bridge"
+        XCTAssertTrue(fm.createFile(atPath: realBridge, contents: Data("CONCURRENT-BRIDGE".utf8)))
+        XCTAssertEqual(chmod(realBridge, 0o755), 0)
+
+        let destDir = scratch + "/concurrent-dest"
+        let destPath = destDir + "/codeisland-bridge"
+
+        let iterations = 16
+        let resultsLock = NSLock()
+        var results = [Bool](repeating: false, count: iterations)
+
+        DispatchQueue.concurrentPerform(iterations: iterations) { index in
+            let ok = ConfigInstaller.installBridgeBinary(
+                fm: FileManager(),
+                executablePath: layout.execPath,
+                destinationPath: destPath
+            )
+            resultsLock.lock()
+            results[index] = ok
+            resultsLock.unlock()
+        }
+
+        XCTAssertTrue(results.allSatisfy { $0 }, "every concurrent installBridgeBinary call must succeed")
+        XCTAssertTrue(isRegularFile(destPath))
+        XCTAssertEqual(try mode(destPath), 0o700)
+        XCTAssertEqual(try String(contentsOfFile: destPath, encoding: .utf8), "CONCURRENT-BRIDGE")
+        XCTAssertEqual(try tmpEntries(in: destDir), [], "no .tmp.* files should remain after concurrent installs")
+    }
 }
