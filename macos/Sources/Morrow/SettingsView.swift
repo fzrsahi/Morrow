@@ -5025,7 +5025,6 @@ private struct PrayerSettingsPage: View {
 private struct MailSettingsPage: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var mailManager = MailManager.shared
-    @AppStorage(SettingsKey.mailIntegrationEnabled) private var mailEnabled = SettingsDefaults.mailIntegrationEnabled
     @AppStorage(SettingsKey.mailAutoPeekNewEmail) private var autoPeek = SettingsDefaults.mailAutoPeekNewEmail
     @AppStorage(SettingsKey.mailSoundEnabled) private var mailSoundEnabled = SettingsDefaults.mailSoundEnabled
     @AppStorage(SettingsKey.islandUITheme) private var islandUITheme = SettingsDefaults.islandUITheme
@@ -5033,13 +5032,13 @@ private struct MailSettingsPage: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Enable Apple Mail Integration", isOn: $mailEnabled)
+                Toggle("Enable Apple Mail Integration", isOn: $mailManager.isEnabled)
                 Text("Connects Morrow to macOS Apple Mail.app securely via local AppleScript. Zero credentials or passwords are ever stored.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
-            if mailEnabled {
+            if mailManager.isEnabled {
                 Section("Notch Behavior & Sound") {
                     Toggle("Auto-Peek on New Email", isOn: $autoPeek)
                     Text("When a new unread email arrives, the right wing of the notch immediately plays an arrival animation with a +1 badge, then returns smoothly.")

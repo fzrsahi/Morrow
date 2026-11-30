@@ -410,4 +410,64 @@ final class MailArrivalWingTests: XCTestCase {
         XCTAssertTrue(MailManager.shared.showMailArrivalAnimation)
         XCTAssertNotNil(MailManager.shared.latestArrivalMail)
     }
+
+    @MainActor
+    func testSyncMonitoringWithDefaultsTransitionsAndIdempotency() {
+        let suiteName = "com.morrow.tests.mail-toggle.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        let manager = MailManager.shared
+        defer {
+            defaults.set(false, forKey: SettingsKey.mailIntegrationEnabled)
+            manager.syncMonitoringWithDefaults(defaults: defaults)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        defaults.set(false, forKey: SettingsKey.mailIntegrationEnabled)
+        manager.syncMonitoringWithDefaults(defaults: defaults)
+        XCTAssertFalse(manager.isMonitoringActive)
+
+        // false -> true activates monitoring
+        defaults.set(true, forKey: SettingsKey.mailIntegrationEnabled)
+        manager.syncMonitoringWithDefaults(defaults: defaults)
+        XCTAssertTrue(manager.isMonitoringActive)
+
+        // Repeated calls while enabled are idempotent
+        manager.syncMonitoringWithDefaults(defaults: defaults)
+        XCTAssertTrue(manager.isMonitoringActive)
+
+        // true -> false deactivates monitoring
+        defaults.set(false, forKey: SettingsKey.mailIntegrationEnabled)
+        manager.syncMonitoringWithDefaults(defaults: defaults)
+        XCTAssertFalse(manager.isMonitoringActive)
+
+        // Repeated calls while disabled are idempotent
+        manager.syncMonitoringWithDefaults(defaults: defaults)
+        XCTAssertFalse(manager.isMonitoringActive)
+    }
+
+    @MainActor
+    func testSyncMonitoringWithDefaultsFallsBackToDefaultWhenUnset() {
+        let suiteName = "com.morrow.tests.mail-toggle-default.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            XCTFail("Failed to create isolated UserDefaults suite")
+            return
+        }
+        let manager = MailManager.shared
+        defer {
+            defaults.set(false, forKey: SettingsKey.mailIntegrationEnabled)
+            manager.syncMonitoringWithDefaults(defaults: defaults)
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        defaults.set(false, forKey: SettingsKey.mailIntegrationEnabled)
+        manager.syncMonitoringWithDefaults(defaults: defaults)
+        XCTAssertFalse(manager.isMonitoringActive)
+
+        defaults.removeObject(forKey: SettingsKey.mailIntegrationEnabled)
+        manager.syncMonitoringWithDefaults(defaults: defaults)
+        XCTAssertEqual(manager.isMonitoringActive, SettingsDefaults.mailIntegrationEnabled)
+    }
 }

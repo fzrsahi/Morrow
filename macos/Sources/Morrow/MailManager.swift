@@ -194,6 +194,7 @@ public final class MailManager: ObservableObject {
     private var dockMailItemElement: AXUIElement?
     private var dockDebounceWorkItem: DispatchWorkItem?
     private var workspaceObservers: [NSObjectProtocol] = []
+    private var userDefaultsObserver: NSObjectProtocol?
     private var mailArrivalDismissTimer: Timer?
     private var knownLatestMailId: Int? = nil
     @Published public private(set) var hasCompletedInitialBaseline: Bool = false
@@ -205,18 +206,45 @@ public final class MailManager: ObservableObject {
     private var isProbing: Bool = false
     private var isCheckingRemote: Bool = false
     private var pendingImmediateRefresh: Bool = false
+    private(set) var isMonitoringActive: Bool = false
 
     private init() {
         guard !RuntimeEnvironment.isRunningTests else { return }
+        userDefaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: UserDefaults.standard,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncMonitoringWithDefaults()
+            }
+        }
         if isEnabled {
             activateMonitoring(initialDelay: 0.5)
         }
     }
 
+    func syncMonitoringWithDefaults(defaults: UserDefaults = .standard) {
+        let shouldEnable = (defaults.object(forKey: SettingsKey.mailIntegrationEnabled) as? Bool)
+            ?? SettingsDefaults.mailIntegrationEnabled
+        if shouldEnable {
+            if !isMonitoringActive {
+                activateMonitoring(initialDelay: 0.0)
+            }
+        } else {
+            if isMonitoringActive {
+                deactivateMonitoring()
+            }
+        }
+    }
+
     private func activateMonitoring(initialDelay: TimeInterval) {
+        guard !isMonitoringActive else { return }
+        isMonitoringActive = true
         resetSyncBaselineState()
         // Suppress arrival sounds/animations while Mail boots and finishes initial sync.
         baselineSettledAt = Date().addingTimeInterval(5.0)
+        guard !RuntimeEnvironment.isRunningTests else { return }
         ensureMailRunningInBackground()
         startPolling()
         startDockBadgeObserver()
@@ -233,6 +261,8 @@ public final class MailManager: ObservableObject {
     }
 
     private func deactivateMonitoring() {
+        guard isMonitoringActive else { return }
+        isMonitoringActive = false
         stopPolling()
         stopDockBadgeObserver()
         unregisterWorkspaceObservers()
@@ -266,6 +296,9 @@ public final class MailManager: ObservableObject {
         }
         for token in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
+        if let token = userDefaultsObserver {
+            NotificationCenter.default.removeObserver(token)
         }
     }
 
