@@ -1851,8 +1851,8 @@ final class AppState {
                     reason: "wasWaiting-blanket-drain-event=\(normalizedEventName)",
                     where: { $0.agentId == event.agentId }
                 )
-                let stillHasPermission = permissionQueue.contains { $0.event.sessionId == sessionId }
-                let stillHasQuestion = questionQueue.contains { $0.event.sessionId == sessionId }
+                let stillHasPermission = permissionQueue.contains { ($0.event.sessionId ?? "default") == sessionId }
+                let stillHasQuestion = questionQueue.contains { ($0.event.sessionId ?? "default") == sessionId }
                 if !stillHasPermission && !stillHasQuestion,
                    sessions[sessionId]?.status == .waitingApproval
                     || sessions[sessionId]?.status == .waitingQuestion {
@@ -2419,7 +2419,7 @@ final class AppState {
         // AskUserQuestion is answered one question at a time from the phone.
         // This must run at the addressed index too: answerQuestion() ignores
         // wizard requests, so handing a non-head one to it dropped the answer.
-        if questionQueue[index].isFromPermission,
+        if (questionQueue[index].isFromPermission || questionQueue[index].isCodexAppServer),
            var askState = questionQueue[index].askUserQuestionState {
             guard let itemIndex = askState.items.firstIndex(where: { askState.answers[$0.answerKey] == nil }) else {
                 answerQuestionMulti(askState.items.map {
@@ -3019,7 +3019,7 @@ final class AppState {
     ) {
         dismissedPermissionSessionIds.remove(sessionId)
         permissionQueue.removeAll { item in
-            guard item.event.sessionId == sessionId, matches(item.event) else { return false }
+            guard (item.event.sessionId ?? "default") == sessionId, matches(item.event) else { return false }
             log.notice("⚠️ permission dropped, no decision reason=drainPermissions(\(reason, privacy: .public)) session=\(sessionId, privacy: .public) toolUseId=\(item.toolUseId ?? "nil", privacy: .public) tool=\(item.event.toolName ?? "nil", privacy: .public)")
             item.continuation.resume(returning: Self.noDecisionAnswer)
             return true
@@ -3031,7 +3031,7 @@ final class AppState {
     /// stays. A single hook that goes takes only its own request
     /// (``handleHookGone(connectionId:)``).
     func handlePeerDisconnect(sessionId: String, agentId: String? = nil) {
-        let sameAgent: (HookEvent) -> Bool = { $0.sessionId == sessionId && $0.agentId == agentId }
+        let sameAgent: (HookEvent) -> Bool = { ($0.sessionId ?? "default") == sessionId && $0.agentId == agentId }
         let hadPending = questionQueue.contains(where: { sameAgent($0.event) })
             || permissionQueue.contains(where: { sameAgent($0.event) })
         guard hadPending else { return }
@@ -3083,9 +3083,9 @@ final class AppState {
     private func settleAfterWaitEnded(sessionId: String) {
         let currentStatus = sessions[sessionId]?.status
         let wasWaiting = currentStatus == .waitingApproval || currentStatus == .waitingQuestion
-        if wasWaiting, permissionQueue.contains(where: { $0.event.sessionId == sessionId }) {
+        if wasWaiting, permissionQueue.contains(where: { ($0.event.sessionId ?? "default") == sessionId }) {
             sessions[sessionId]?.status = .waitingApproval
-        } else if wasWaiting, questionQueue.contains(where: { $0.event.sessionId == sessionId }) {
+        } else if wasWaiting, questionQueue.contains(where: { ($0.event.sessionId ?? "default") == sessionId }) {
             sessions[sessionId]?.status = .waitingQuestion
         } else if wasWaiting {
             sessions[sessionId]?.status = .processing
@@ -3107,7 +3107,7 @@ final class AppState {
         where matches: (HookEvent) -> Bool = { _ in true }
     ) {
         questionQueue.removeAll { item in
-            guard item.event.sessionId == sessionId, matches(item.event) else { return false }
+            guard (item.event.sessionId ?? "default") == sessionId, matches(item.event) else { return false }
             if item.isCodexAppServer {
                 // Abandon the Codex app-server request so the server stops waiting.
                 item.resolveCodexAppServer(nil)
