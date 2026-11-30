@@ -1937,7 +1937,8 @@ private struct AppearancePage: View {
             album: "Hurry Up, We're Dreaming",
             duration: 240,
             lrc: lrc,
-            artwork: nil
+            artwork: nil,
+            autoStopAfter: 12.0
         )
         IslandSignalsSync.shared.publishMusic()
     }
