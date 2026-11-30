@@ -191,4 +191,88 @@ final class CodexAppServerClientTests: XCTestCase {
         )
         client.stop()
     }
+
+    /// A stopped process's late exit must not tear down a replacement process
+    /// or fire onExit twice (#521).
+    func testStaleProcessExitAfterRestartIsIgnored() throws {
+        let callbacks = DispatchQueue(label: "codex-exit-test-\(UUID().uuidString)")
+        let client = CodexAppServerClient(
+            executableURL: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "sleep 2"],
+            callbackQueue: callbacks
+        )
+        defer { client.stop() }
+
+        let lock = NSLock()
+        var exits: [Int32] = []
+        client.onExit = { status in
+            lock.lock(); exits.append(status); lock.unlock()
+        }
+
+        try client.start()
+        let staleGeneration = client.generation
+        client.stop()
+        try client.start()
+        XCTAssertNotEqual(client.generation, staleGeneration)
+        XCTAssertTrue(client.isRunning)
+
+        client.handleProcessExit(status: 42, generation: staleGeneration)
+        client.ioQueue.sync {}
+        callbacks.sync {}
+
+        lock.lock()
+        XCTAssertTrue(exits.isEmpty, "exit from the stopped process must be dropped")
+        lock.unlock()
+        XCTAssertTrue(client.isRunning, "stale exit must not tear down the new process")
+
+        client.handleProcessExit(status: 9, generation: client.generation)
+        client.ioQueue.sync {}
+        callbacks.sync {}
+
+        lock.lock()
+        XCTAssertEqual(exits, [9], "only the current generation may fire onExit")
+        lock.unlock()
+    }
+
+    /// Data delivered by a stopped process's stdout must not land in the new
+    /// process's JSON-RPC buffer (#521).
+    func testStaleReadabilityDataAfterRestartIsIgnored() throws {
+        let callbacks = DispatchQueue(label: "codex-read-test-\(UUID().uuidString)")
+        let client = CodexAppServerClient(
+            executableURL: URL(fileURLWithPath: "/bin/sh"),
+            arguments: ["-c", "sleep 2"],
+            callbackQueue: callbacks
+        )
+        defer { client.stop() }
+
+        let lock = NSLock()
+        var received: [CodexJSONRPCMessage] = []
+        client.onMessage = { message in
+            lock.lock(); received.append(message); lock.unlock()
+        }
+
+        try client.start()
+        let staleGeneration = client.generation
+        client.stop()
+        try client.start()
+
+        var payload = Data(#"{"jsonrpc":"2.0","method":"thread/started","params":{}}"#.utf8)
+        payload.append(0x0A)
+
+        client.ingest(data: payload, generation: staleGeneration)
+        client.ioQueue.sync {}
+        callbacks.sync {}
+
+        lock.lock()
+        XCTAssertTrue(received.isEmpty, "stdout data from the stopped process must be dropped")
+        lock.unlock()
+
+        client.ingest(data: payload, generation: client.generation)
+        client.ioQueue.sync {}
+        callbacks.sync {}
+
+        lock.lock()
+        XCTAssertEqual(received.count, 1, "the new process's stdout data must still be delivered")
+        lock.unlock()
+    }
 }

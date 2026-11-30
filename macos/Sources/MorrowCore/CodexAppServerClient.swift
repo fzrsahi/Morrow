@@ -112,7 +112,8 @@ public final class CodexAppServerClient: @unchecked Sendable {
     public let executableURL: URL
     public let arguments: [String]
     private let callbackQueue: DispatchQueue
-    private let ioQueue: DispatchQueue
+    /// Internal so @testable tests can flush queued callbacks deterministically.
+    let ioQueue: DispatchQueue
 
     private let lock = NSLock()
     private var process: Process?
@@ -120,6 +121,9 @@ public final class CodexAppServerClient: @unchecked Sendable {
     private var readBuffer: Data = Data()
     private var nextRequestId: Int64 = 1
     private var isStopped: Bool = true
+    /// Incremented on every start and stop. Callbacks from a previous process
+    /// carry their generation and are dropped after a restart (#521).
+    private(set) var generation: UInt64 = 0
 
     /// Test seams (internal, reached via @testable): the pipes wired to the
     /// current child process, so tests can assert the EOF path disarms the
@@ -149,6 +153,11 @@ public final class CodexAppServerClient: @unchecked Sendable {
         return process?.isRunning == true
     }
 
+    private func isCurrent(_ generation: UInt64) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !isStopped && self.generation == generation
+    }
+
     // MARK: - Lifecycle
 
     public func start() throws {
@@ -161,6 +170,8 @@ public final class CodexAppServerClient: @unchecked Sendable {
             lock.unlock()
             throw CodexAppServerError.executableMissing(executableURL.path)
         }
+        let generation = self.generation &+ 1
+        self.generation = generation
 
         let proc = Process()
         proc.executableURL = executableURL
@@ -174,6 +185,9 @@ public final class CodexAppServerClient: @unchecked Sendable {
         proc.standardInput = stdinPipe
 
         stdoutPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            // A stopped process can deliver EOF/data after a new one started.
+            // Only the current generation may touch the shared buffers.
+            guard let self, self.isCurrent(generation) else { return }
             let data = handle.availableData
             if data.isEmpty {
                 // EOF — the server closed stdout (usually: exited). Unhook, or the
@@ -182,12 +196,13 @@ public final class CodexAppServerClient: @unchecked Sendable {
                 handle.readabilityHandler = nil
                 return
             }
-            self?.ioQueue.async { self?.ingest(data: data) }
+            self.ioQueue.async { self.ingest(data: data, generation: generation) }
         }
         // Drain stderr to avoid filling the pipe buffer. We don't route it anywhere
         // by default; users who want the diagnostic stream can hook onto .onExit and
         // read the handle separately.
-        stderrPipe.fileHandleForReading.readabilityHandler = { handle in
+        stderrPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            guard let self, self.isCurrent(generation) else { return }
             if handle.availableData.isEmpty {
                 // EOF — same spin hazard as stdout above.
                 handle.readabilityHandler = nil
@@ -195,8 +210,9 @@ public final class CodexAppServerClient: @unchecked Sendable {
         }
 
         proc.terminationHandler = { [weak self] finished in
+            guard let self else { return }
             let status = finished.terminationStatus
-            self?.ioQueue.async { self?.handleProcessExit(status: status) }
+            self.ioQueue.async { self.handleProcessExit(status: status, generation: generation) }
         }
 
         do {
@@ -218,6 +234,8 @@ public final class CodexAppServerClient: @unchecked Sendable {
     public func stop() {
         lock.lock()
         isStopped = true
+        // Invalidate callbacks already queued by this process before a restart.
+        generation &+= 1
         let proc = process
         let stdin = stdinHandle
         process = nil
@@ -303,7 +321,10 @@ public final class CodexAppServerClient: @unchecked Sendable {
 
     // MARK: - Receive
 
-    private func ingest(data: Data) {
+    /// Internal generation is visible to tests via @testable so the stop/exit
+    /// race can be reproduced deterministically (#521).
+    func ingest(data: Data, generation: UInt64) {
+        guard isCurrent(generation) else { return }
         readBuffer.append(data)
         let parsed = CodexAppServerClient.drainMessages(buffer: &readBuffer)
         guard !parsed.isEmpty else { return }
@@ -313,9 +334,9 @@ public final class CodexAppServerClient: @unchecked Sendable {
         }
     }
 
-    private func handleProcessExit(status: Int32) {
+    func handleProcessExit(status: Int32, generation: UInt64) {
         lock.lock()
-        if isStopped {
+        guard !isStopped, self.generation == generation else {
             lock.unlock()
             return
         }
