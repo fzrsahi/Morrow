@@ -157,4 +157,58 @@ final class PrayerTimeCalculatorTests: XCTestCase {
         let jd2000 = JulianDayCalculator.julianDay(year: 2000, month: 1, day: 1.5)
         XCTAssertEqual(jd2000, 2451545.0, accuracy: 0.001)
     }
+
+    // MARK: - Day rollover & DST offset (#522)
+
+    func testPostMidnightIsyaMovesToNextCalendarDay() {
+        let day = YearMonthDay(year: 2026, month: 12, day: 21)
+        let schedule = PrayerTimeCalculator.calculate(
+            day: day,
+            coordinates: Coordinates(latitude: 60.0, longitude: 0.0),
+            method: .kemenag,
+            timeZone: wit // Solar transit falls late enough that Isya crosses local midnight.
+        )
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = wit
+
+        let expectedMaghrib = cal.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 23, minute: 58))!
+        let expectedIsya = cal.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 2, minute: 42))!
+
+        XCTAssertEqual(cal.component(.day, from: schedule.maghrib), 21)
+        XCTAssertLessThanOrEqual(abs(schedule.maghrib.timeIntervalSince(expectedMaghrib)), 60)
+        XCTAssertEqual(cal.component(.day, from: schedule.isya), 22)
+        XCTAssertLessThanOrEqual(abs(schedule.isya.timeIntervalSince(expectedIsya)), 60)
+        XCTAssertGreaterThan(schedule.isya, schedule.maghrib)
+    }
+
+    func testPrayerTimesUseDSTOffsetOfTargetDate() {
+        let newYork = TimeZone(identifier: "America/New_York")!
+        let coordinates = Coordinates(latitude: 40.7128, longitude: -74.0060)
+        let estDay = YearMonthDay(year: 2026, month: 3, day: 7)
+        let edtDay = YearMonthDay(year: 2026, month: 3, day: 9)
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = newYork
+        func noon(_ day: YearMonthDay) -> Date {
+            cal.date(from: DateComponents(year: day.year, month: day.month, day: day.day, hour: 12))!
+        }
+
+        XCTAssertEqual(newYork.secondsFromGMT(for: noon(estDay)), -5 * 3600)
+        XCTAssertEqual(newYork.secondsFromGMT(for: noon(edtDay)), -4 * 3600)
+
+        let fixedEST = TimeZone(secondsFromGMT: -5 * 3600)!
+        let fixedEDT = TimeZone(secondsFromGMT: -4 * 3600)!
+        let est = PrayerTimeCalculator.calculate(day: estDay, coordinates: coordinates, method: .kemenag, timeZone: newYork)
+        let estReference = PrayerTimeCalculator.calculate(day: estDay, coordinates: coordinates, method: .kemenag, timeZone: fixedEST)
+        let edt = PrayerTimeCalculator.calculate(day: edtDay, coordinates: coordinates, method: .kemenag, timeZone: newYork)
+        let edtReference = PrayerTimeCalculator.calculate(day: edtDay, coordinates: coordinates, method: .kemenag, timeZone: fixedEDT)
+
+        // Comparing against fixed-offset references catches the bug no matter
+        // which side of the transition today's date happens to fall on.
+        XCTAssertLessThanOrEqual(abs(est.dzuhur.timeIntervalSince(estReference.dzuhur)), 1)
+        XCTAssertLessThanOrEqual(abs(est.isya.timeIntervalSince(estReference.isya)), 1)
+        XCTAssertLessThanOrEqual(abs(edt.dzuhur.timeIntervalSince(edtReference.dzuhur)), 1)
+        XCTAssertLessThanOrEqual(abs(edt.isya.timeIntervalSince(edtReference.isya)), 1)
+    }
 }
