@@ -135,6 +135,9 @@ final class RemoteManagerTests: XCTestCase {
     @MainActor
     private final class Installs {
         var socketProblem: RemoteSocketCheckFailure?
+        /// A failure with no socket problem: the hooks themselves could not
+        /// be installed.
+        var failureMessage: String?
         var holding = false
         private(set) var paths: [String] = []
         private var held: [CheckedContinuation<Void, Never>] = []
@@ -146,6 +149,9 @@ final class RemoteManagerTests: XCTestCase {
             }
             if let socketProblem {
                 return RemoteInstallResult(ok: false, message: "Socket not verified", socketProblem: socketProblem)
+            }
+            if let failureMessage {
+                return RemoteInstallResult(ok: false, message: failureMessage, socketProblem: nil)
             }
             return RemoteInstallResult(ok: true, message: "installed")
         }
@@ -641,6 +647,79 @@ final class RemoteManagerTests: XCTestCase {
 
         XCTAssertEqual(tunnels.made.last?.disconnects, 0, "a late check closed the newer tunnel")
         XCTAssertEqual(manager.connectionStatus[host.id], .connecting)
+    }
+
+    /// Hooks that could not be installed leave no tunnel to a dead end and no
+    /// host socket on this Mac. The host says why and stays wanted.
+    func testAFailedInstallStopsTheTunnelAndClosesTheSocket() async {
+        let sockets = FakeHookSockets()
+        let installs = Installs()
+        let message = "cannot write settings"
+        installs.failureMessage = message
+        let (manager, _, tunnels) = makeManager(sockets: sockets, installs: installs)
+        defer { manager.shutdown() }
+        let host = addHost(to: manager, autoConnect: false)
+        var dropped: [String] = []
+        manager.onDisconnect = { dropped.append($0) }
+
+        await connect(host, on: manager, tunnels: tunnels)
+        tunnels.made[0].report(.connected)
+        await waitUntil { manager.connectionStatus[host.id] == .failed(message) }
+
+        XCTAssertEqual(installs.paths, ["/tmp/codeisland-501/island.sock"])
+        XCTAssertEqual(tunnels.made[0].disconnects, 1, "the tunnel was left up")
+        XCTAssertNil(sockets.open[host.id], "the host's socket on this Mac was left open")
+        XCTAssertEqual(manager.lastMessage[host.id], message)
+        XCTAssertEqual(dropped, [host.id])
+        XCTAssertTrue(manager.wantsConnection(id: host.id))
+    }
+
+    /// An install that finishes after a reconnect is old news even when it has
+    /// no socket problem: it must not fail the newer tunnel or its host.
+    func testALateInstallFailureLeavesANewerTunnelAlone() async {
+        let sockets = FakeHookSockets()
+        let installs = Installs()
+        installs.failureMessage = "late"
+        installs.holding = true
+        let (manager, _, tunnels) = makeManager(sockets: sockets, installs: installs)
+        defer { manager.shutdown() }
+        let host = addHost(to: manager)
+        await connect(host, on: manager, tunnels: tunnels)
+        tunnels.made[0].report(.connected)
+        await waitUntil { installs.paths.count == 1 }
+
+        manager.reconnect(id: host.id)
+        await waitUntil { tunnels.made.count == 2 && tunnels.made[1].connects == 1 }
+        installs.release()
+        await settle()
+
+        XCTAssertEqual(tunnels.made.last?.disconnects, 0, "the late install closed the newer tunnel")
+        XCTAssertNotEqual(manager.connectionStatus[host.id], .failed("late"))
+        XCTAssertNotEqual(manager.lastMessage[host.id], "late")
+        XCTAssertNotNil(sockets.open[host.id])
+    }
+
+    /// A successful install that lands after its tunnel failed must not
+    /// overwrite the retry's message or claim the host is still installing.
+    func testALateSuccessfulInstallDoesNotOverwriteARetry() async {
+        let installs = Installs()
+        installs.holding = true
+        let (manager, _, tunnels) = makeManager(installs: installs)
+        defer { manager.shutdown() }
+        let host = addHost(to: manager)
+        await connect(host, on: manager, tunnels: tunnels)
+        tunnels.made[0].report(.connected)
+        await waitUntil { installs.paths.count == 1 }
+
+        tunnels.made[0].report(.failed("ssh exited (255)"))
+        await waitUntil { manager.reconnectPhase(id: host.id) == .retryPending }
+        let message = manager.lastMessage[host.id]
+        installs.release()
+        await settle()
+
+        XCTAssertEqual(manager.connectionStatus[host.id], .failed("ssh exited (255)"))
+        XCTAssertEqual(manager.lastMessage[host.id], message, "the late success won the retry")
+        XCTAssertFalse(manager.installRunning[host.id] ?? true)
     }
 
     // MARK: - Stale reports

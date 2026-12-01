@@ -103,3 +103,57 @@ fn a_good_host_connects_and_disconnect_publishes_the_new_generation() {
     assert_eq!(tunnel.take_status_change(), None);
     fs::remove_dir_all(dir).unwrap();
 }
+
+/// Mirrors `RemoteManagerTests.testAFailedInstallStopsTheTunnelAndClosesTheSocket`:
+/// a non-socket install failure reports ssh's words and leaves no tunnel
+/// process forwarding to a dead end.
+#[test]
+fn a_non_socket_install_failure_stops_the_tunnel_process() {
+    // The hook commands are base64 inside `python3 -c`, so the stand-in counts
+    // them instead of matching their text: folder probe, cleanup, socket
+    // check, then the config snapshot that refuses to run.
+    let body = r#"
+for arg in "$@"; do
+    if [ "$arg" = "-N" ]; then
+        echo $$ > "$(dirname "$0")/tunnel.pid"
+        exec sleep 30
+    fi
+done
+counter="$(dirname "$0")/calls"
+n=0
+if [ -f "$counter" ]; then n=$(cat "$counter"); fi
+n=$((n + 1))
+echo "$n" > "$counter"
+case "$n" in
+    1) cat <<'EOF'
+CODEISLAND-SOCKET-FOLDER {"uid": UID, "folder": "/tmp/codeisland-UID", "problem": null}
+EOF
+    ;;
+    2) exit 0 ;;
+    3) echo 'CODEISLAND-SOCKET-CHECK {"ok": true, "problem": null}' ;;
+    4) echo 'cannot write settings' >&2; exit 3 ;;
+esac
+echo 'unexpected ssh call' >&2
+exit 9
+"#;
+    let (binary, dir) = fake_ssh(&body.replace("UID", &uid()));
+    let mut tunnel = RemoteTunnel::with_binary(binary.to_str().unwrap());
+    tunnel.connect(&host(), "/tmp/l.sock");
+
+    assert_eq!(
+        tunnel.status(),
+        &TunnelStatus::Failed("cannot write settings".into())
+    );
+    let pid = fs::read_to_string(dir.join("tunnel.pid")).unwrap();
+    assert!(
+        !Command::new("kill")
+            .arg("-0")
+            .arg(pid.trim())
+            .output()
+            .unwrap()
+            .status
+            .success(),
+        "the tunnel process survived the failed install"
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

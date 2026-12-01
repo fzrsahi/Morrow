@@ -425,21 +425,35 @@ final class RemoteManager: ObservableObject {
         let tunnel = forwarders[host.id]
         installRunning[host.id] = true
         let result = await installRemoteHooks(host, remoteSocketPath)
+        // The install takes seconds. A Disconnect, a reconnect or a tunnel
+        // failure in the meantime makes every result old news, socket problem
+        // or not: none of it may touch the newer attempt.
+        guard let token, connectTokens[host.id] == token,
+              let tunnel, forwarders[host.id] === tunnel,
+              connectionStatus[host.id] == .connected else { return }
         installRunning[host.id] = false
         if let problem = result.socketProblem {
-            // The tunnel leads to a socket nobody vouched for: it goes —
-            // unless a Disconnect or another connect has replaced it since,
-            // or it has failed on its own meanwhile (and is being retried).
-            guard token != nil, connectTokens[host.id] == token,
-                  let tunnel, forwarders[host.id] === tunnel,
-                  connectionStatus[host.id] == .connected else { return }
+            // The tunnel leads to a socket nobody vouched for: it goes.
             failRemoteSocket(host, problem)
             return
         }
-        lastMessage[host.id] = result.message
-        if !result.ok {
-            connectionStatus[host.id] = .failed(result.message)
+        guard result.ok else {
+            failInstall(host, result.message)
+            return
         }
+        lastMessage[host.id] = result.message
+    }
+
+    /// The remote hooks could not be installed: the tunnel leads nowhere
+    /// useful, so it stops and the host's socket closes with it. The host is
+    /// retried as a tunnel that failed is, and says why in `lastMessage`.
+    private func failInstall(_ host: RemoteHost, _ message: String) {
+        connectTokens[host.id] = nil
+        forwarders[host.id]?.disconnect()
+        forwarders[host.id] = nil
+        hookSockets?.close(hostId: host.id)
+        remoteSocketPaths[host.id] = nil
+        handleStatusChange(.failed(message), for: host)
     }
 
     private func load() {
