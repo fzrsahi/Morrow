@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Windows lane's compile step (docs/plan-windows-linux.md §8.1, #105): the
+# The Windows lane's compile step (docs/build-windows-linux.md §8.1, #105): the
 # code Windows will run is type-checked on every PR, even though no Windows
 # machine runs the tests until the release build and the W-* gates.
 #
