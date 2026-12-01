@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import SwiftUI
 import os.log
 import MorrowCore
@@ -17,36 +18,105 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// launch, and touches nothing of the other's on the way out — its
     /// socket, its hosts' sockets, its saved sessions.
     private var standingAside = false
+    /// Held for the life of the process; the kernel releases it on exit.
+    private var islandLockFD: Int32 = -1
+    /// Watches the launcher of an isolated run (see `watchLauncherIfNeeded`).
+    private var launcherWatchdog: Timer?
     let appState = AppState()
 
     /// Makes this process the only island on the Mac.
     ///
-    /// The hook-socket guard later in launch covers two copies that share
-    /// `/tmp/morrow-<uid>.sock`. This covers the two that do not: a copy given
-    /// its own `CODEISLAND_SOCKET_PATH`, and the pre-rename CodeIsland app,
-    /// which serves `/tmp/codeisland-<uid>.sock`. Either would draw a second
-    /// notch beside the first. Isolated runs never reach here: `bench.sh` and
-    /// previews need a second instance with its own socket.
+    /// Two guards already exist further down launch: the hook-socket check
+    /// stops two copies that share `/tmp/morrow-<uid>.sock`, and the
+    /// `com.morrow.app` check stops a second copy of this build. Neither is
+    /// atomic, and neither sees the pre-rename CodeIsland app on
+    /// `/tmp/codeisland-<uid>.sock`. Two copies started together — a login
+    /// item and a double-click at the same moment — both pass the checks and
+    /// both draw a notch.
     ///
-    /// A running Morrow wins: it is brought forward and this process exits
-    /// without touching sessions, hooks or sockets. A running legacy CodeIsland
-    /// is asked to quit first — it is the same product under the old name.
+    /// So the claim is a `flock` on `~/.morrow/single-island.lock` held for the
+    /// life of the process. The kernel drops it when this process dies, so a
+    /// crash leaves no stale lock. A second island that cannot take it brings
+    /// the owner forward and exits without touching sessions, hooks or sockets.
+    /// Isolated runs (`bench.sh`, previews) never reach here: they are
+    /// deliberate second instances on a socket of their own.
     private func claimSingleIsland() -> Bool {
         let ownPID = ProcessInfo.processInfo.processIdentifier
+        // The legacy app is the same product under the old name. Quit it before
+        // claiming, so an upgraded Mac has one island, not two.
         for legacy in NSRunningApplication.runningApplications(withBundleIdentifier: "com.codeisland.app")
         where legacy.processIdentifier != ownPID {
             Self.log.notice("Quitting legacy CodeIsland (pid \(legacy.processIdentifier, privacy: .public)): one island per Mac")
             legacy.terminate()
         }
+        switch IslandLock.acquire(path: islandLockPath()) {
+        case .acquired(let fd):
+            islandLockFD = fd
+            recordIslandOwner(fd: fd, pid: ownPID)
+        case .heldByAnother:
+            // Locked: another island is the one to keep.
+            Self.log.error("Another island holds the single-island lock: this one quits and leaves it alone")
+            otherIsland()?.activate()
+            standingAside = true
+            NSApp.terminate(nil)
+            return false
+        case .unavailable:
+            Self.log.error("The single-island lock could not be opened: starting without it")
+        }
+        // A copy built before the lock existed holds no lock but may still be
+        // running. It wins, so this one does not end up as a second notch.
         guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: "com.morrow.app")
             .first(where: { $0.processIdentifier != ownPID }) else {
             return true
         }
         Self.log.error("Another Morrow (pid \(other.processIdentifier, privacy: .public)) is already running: this one quits and leaves it alone")
         other.activate()
+        if islandLockFD >= 0 { close(islandLockFD) }
+        islandLockFD = -1
         standingAside = true
         NSApp.terminate(nil)
         return false
+    }
+
+    /// The other Morrow on this Mac, if there is one.
+    private func otherIsland() -> NSRunningApplication? {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        return NSRunningApplication.runningApplications(withBundleIdentifier: "com.morrow.app")
+            .first { $0.processIdentifier != ownPID }
+    }
+
+    /// `~/.morrow/single-island.lock`: per user, next to the rest of the app's
+    /// state, so no other account can pre-create it.
+    private func islandLockPath() -> String {
+        let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".morrow", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("single-island.lock").path
+    }
+
+    /// Records the owner so a stuck second copy is easy to trace.
+    private func recordIslandOwner(fd: Int32, pid: Int32) {
+        ftruncate(fd, 0)
+        let owner = "\(pid)\n"
+        _ = owner.withCString { write(fd, $0, strlen($0)) }
+    }
+
+    /// Quits this isolated island when the shell that launched it is gone.
+    ///
+    /// `bench.sh` kills its instance on exit, but a `kill -9` on the script or
+    /// a crash leaves it running, and a stray second island is a second notch
+    /// the user has to find and quit. The launcher pid is checked once a
+    /// second; only isolated runs are watched.
+    private func watchLauncherIfNeeded() {
+        guard RuntimeEnvironment.isIsolated, let launcher = RuntimeEnvironment.launcherPID else { return }
+        let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard kill(launcher, 0) != 0 else { return }
+            Self.log.notice("Launcher \(launcher, privacy: .public) is gone: quitting this isolated island")
+            self?.launcherWatchdog?.invalidate()
+            self?.launcherWatchdog = nil
+            NSApp.terminate(nil)
+        }
+        timer.tolerance = 0.5
+        launcherWatchdog = timer
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -69,6 +139,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if !isolated, !claimSingleIsland() { return }
         // Starts the benchmark's counter file when CODEISLAND_PERF_COUNTERS is set.
         _ = PerfCounters.shared
+        // An isolated run lives only as long as the script that launched it.
+        watchLauncherIfNeeded()
         // Feeds the values the panel bar shows into `IslandSignals`, so the bar
         // re-renders when something it displays changes — not on every manager
         // publish.
