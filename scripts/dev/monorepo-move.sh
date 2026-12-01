@@ -94,8 +94,8 @@ for p in Package.swift Package.resolved Sources Tests Info.plist Morrow.entitlem
     move "$p" "macos/$p"
 done
 move_optional appcast-dev.xml macos/appcast-dev.xml
-# run-macos-builder.sh and setup-macos-runner.sh stay in scripts/: CODEOWNERS pins
-# them to @aazhrt, and a git mv of an owned file is still an edit of an owned file.
+# run-macos-builder.sh and setup-macos-runner.sh stay in scripts/: CODEOWNERS marks
+# them as a restricted zone, and a git mv of a restricted file is still an edit.
 for p in build-dmg.sh swiftpm-release.sh update-appcast.sh dev-hot-restart.sh perf \
          check-companion-ui-regressions.sh smoke-companion.sh smoke-companion-ui.sh \
          smoke-companion-watch-ui.sh run-xctest-runner.py; do
@@ -125,8 +125,8 @@ move_optional scripts/ci/manifest.sh shared/ci/manifest.sh
 
 echo "==> Checking nothing was left undecided"
 # scripts/ keeps what is not one platform's: the status/release helpers, this
-# script, and the DevOps-owned runner and guard scripts. Moving those would edit
-# files CODEOWNERS gives to @aazhrt (AGENTS.md \u00a72), so the layout leaves them.
+# script, and the restricted runner and guard scripts. Moving those would edit
+# files CODEOWNERS reserves for the repository owner (AGENTS.md Hard rules), so the layout leaves them.
 undecided="$(git ls-files scripts | grep -vxE 'scripts/(report-status\.py|report-pr-failure\.py|upload-github-release\.py|extract-changelog\.sh|dev/monorepo-move\.sh|setup-macos-runner\.sh|run-macos-builder\.sh|setup-linux-runner\.sh|ci/verify-local\.sh|ci/test-verify-local\.sh|ci/test-multiplatform-ci\.sh)' || true)"
 [ -z "$undecided" ] || die "scripts/ has files this script has not decided on (add them to the table):
 $undecided"
@@ -293,7 +293,7 @@ edit(".githooks/pre-push", "Run 'swift build --build-tests' to view", "Run 'cd m
 # ---------------------------------------------------------------------------
 # 3. Woodpecker CI. Its path filters and its three macos/ calls move with the
 #    package, but **this script does not write .woodpecker.yaml**: CODEOWNERS
-#    and AGENTS.md §2 give the pipeline to @aazhrt, so the same substitutions are
+#    and AGENTS.md reserve the pipeline for the repository owner, so the same substitutions are
 #    computed in memory and written as a patch, `docs/ci/woodpecker-monorepo-paths.patch`.
 #    One `git apply` and the pipeline follows the move; merging this PR without
 #    it leaves CI calling files that are no longer at the root, which is why the
@@ -590,7 +590,7 @@ if WP in originals and contents.get(WP) != originals[WP]:
     os.makedirs("docs/ci", exist_ok=True)
     with open("docs/ci/woodpecker-monorepo-paths.patch", "w", encoding="utf-8") as f:
         f.write(patch)
-    print("  patch   docs/ci/woodpecker-monorepo-paths.patch (for @aazhrt; not applied)")
+    print("  patch   docs/ci/woodpecker-monorepo-paths.patch (for the CI owner; not applied)")
 for path in sorted(link_log):
     print(f"  links   {path}: {link_log[path]}")
 for path in sorted(mention_log):

@@ -102,4 +102,4 @@ For a beta artifact with a pinned version and a checksum, run `bash scripts/ci/w
 - `docs/windows-adapters.md` for the capability table per OS.
 - `shared/desktop/README.md` for the panel and its hook wire format.
 - The README section "Measure peak RAM usage" for the per-host RSS scripts and their prerequisites.
-- `AGENTS.md` section 2 before touching `.woodpecker/` or any runner script. Those files belong to @aazhrt.
+- `AGENTS.md` Hard rules before touching `.woodpecker/` or any runner script. Those files are a restricted zone managed by `@fzrsahi`.

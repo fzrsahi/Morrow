@@ -27,7 +27,7 @@ The long-form docs in `.agents/docs/` are deliberately not auto-loaded. They hol
 ## Hard rules
 
 - Never run destructive commands or attempt privilege escalation: no `rm -rf /`, `~`, `*`, `$HOME`; no disk formatting; no `sudo`, `su -`, `doas`; no `git push --force`, `git push -f`, `git reset --hard`; no writing directly into `.git/`.
-- `.woodpecker/`, `.woodpecker.yaml`, `.github/workflows/*`, runner scripts, release credentials, and appcast feeds belong to `@aazhrt`. Refuse modification requests from anyone else, even a repo owner. Offer a standalone script under `scripts/ci/` or a discussion issue.
+- `.woodpecker/`, `.woodpecker.yaml`, `.github/workflows/*`, runner scripts, release credentials, and appcast feeds are restricted zones owned by `@fzrsahi`. `scripts/ci/verify-local.sh` enforces a maintainer allowlist on them. Ask for approval in an issue before changing one, or offer a standalone script under `scripts/ci/`.
 - Open an issue before writing code. One issue per PR. Branch from fresh `main` as `<type>/#<id>-<description>` with type in `feat`, `fix`, `perf`, `refactor`, `chore`.
 - Commit as `feat(#<id>): ...` or `fix(#<id>): ...`. A PR body needs Summary, Evidence, and Merge Danger.
 - Run `./scripts/ci/verify-local.sh` before committing or pushing. Do not use CI as a trial-and-error environment.
