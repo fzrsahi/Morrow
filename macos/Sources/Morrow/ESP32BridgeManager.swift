@@ -136,7 +136,13 @@ final class ESP32BridgeManager: NSObject {
     private static let discoveryStaleSeconds: TimeInterval = 10
 
     private var central: CBCentralManager?
-    private var peripheral: CBPeripheral?
+    private var peripheral: CBPeripheral? {
+        didSet { activePeripheralIdentifier = peripheral?.identifier }
+    }
+    /// Identity of the peripheral the manager currently owns. CoreBluetooth can
+    /// deliver callbacks from a stale/disconnecting device after a different
+    /// Buddy was selected, so every delegate callback is gated against this.
+    private(set) var activePeripheralIdentifier: UUID?
     private var writeChar: CBCharacteristic?
     private var notifyChar: CBCharacteristic?
     private var notifySubscriptionReady = false
@@ -746,6 +752,111 @@ final class ESP32BridgeManager: NSObject {
     }
 }
 
+// MARK: - Delegate identity guard
+
+extension ESP32BridgeManager {
+    /// `true` only when `identifier` belongs to the peripheral this manager
+    /// currently owns. Late callbacks from a disconnecting device must never
+    /// clobber a newly selected one.
+    @MainActor
+    func isActivePeripheral(_ identifier: UUID) -> Bool {
+        guard activePeripheralIdentifier == identifier else {
+            Self.log.debug("Ignoring callback from stale peripheral \(identifier.uuidString, privacy: .public)")
+            return false
+        }
+        return true
+    }
+
+    @MainActor
+    func handleConnectFailure(peripheralIdentifier: UUID, error: Error?) {
+        guard isActivePeripheral(peripheralIdentifier) else { return }
+        Self.log.error("Failed to connect: \(error?.localizedDescription ?? "unknown")")
+        cancelPairingTimers()
+        pendingResponseWrite = nil
+        lastError = error?.localizedDescription
+        peripheral = nil
+        writeChar = nil
+        notifyChar = nil
+        notifySubscriptionReady = false
+        resetPendingWrites()
+        connectedPeripheralName = nil
+        scheduleReconnect()
+    }
+
+    @MainActor
+    func handlePeripheralDisconnect(peripheralIdentifier: UUID, error: Error?) {
+        guard isActivePeripheral(peripheralIdentifier) else { return }
+        Self.log.info("Disconnected: \(error?.localizedDescription ?? "peer closed")")
+        cancelPairingTimers()
+        pendingResponseWrite = nil
+        peripheral = nil
+        writeChar = nil
+        notifyChar = nil
+        notifySubscriptionReady = false
+        resetPendingWrites()
+        connectedPeripheralName = nil
+        if forgetting {
+            // Link dropped during forget flow (write ACK may never arrive).
+            // completeForget() is idempotent — safe even though peripheral
+            // is already nil; it clears persisted selection + resets forgetting.
+            completeForget()
+        } else if selectedBuddyIdentifier == nil {
+            if status != .off {
+                status = .noSelection
+            }
+        } else if status == .pairRejected {
+            // Don't auto-reconnect after rejection; user must act.
+        } else if status != .off {
+            scheduleReconnect()
+        }
+    }
+
+    @MainActor
+    func handleUplinkValue(peripheralIdentifier: UUID,
+                           characteristicUUID: CBUUID,
+                           value: Data?,
+                           error: Error?) {
+        guard isActivePeripheral(peripheralIdentifier) else { return }
+        if let error {
+            Self.log.error("didUpdateValue error: \(error.localizedDescription)")
+            return
+        }
+        guard characteristicUUID == CBUUID(string: ESP32Protocol.notifyCharacteristicUUID),
+              let data = value,
+              let event = BuddyUplinkEvent(payload: data) else {
+            return
+        }
+        switch event {
+        case .pairResponse(let response):
+            handlePairResponse(response)
+        case .focus(let mascot):
+            Self.log.info("Button event: mascot=\(mascot.sourceName)")
+            onFocusRequest?(mascot)
+        case .command(let command):
+            Self.log.info("Buddy control event: command=\(String(describing: command)) raw=\(command.rawValue)")
+            onControlCommand?(command)
+        }
+    }
+}
+
+// MARK: - Testing
+
+extension ESP32BridgeManager {
+    static func makeForTesting() -> ESP32BridgeManager {
+        ESP32BridgeManager()
+    }
+
+    /// Installs a fake identity and bridge state so delegate guards can be
+    /// driven in unit tests (CBPeripheral cannot be constructed there).
+    func configureForTesting(status: ESP32BridgeStatus,
+                             selectedBuddyIdentifier: UUID?,
+                             activePeripheralIdentifier: UUID?) {
+        self.status = status
+        self.selectedBuddyIdentifier = selectedBuddyIdentifier
+        self.activePeripheralIdentifier = activePeripheralIdentifier
+    }
+}
+
 // MARK: - CBCentralManagerDelegate
 
 extension ESP32BridgeManager: CBCentralManagerDelegate {
@@ -803,7 +914,9 @@ extension ESP32BridgeManager: CBCentralManagerDelegate {
     }
 
     nonisolated func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
+            guard self.isActivePeripheral(identifier) else { return }
             Self.log.info("Connected, discovering services")
             self.usesLegacyPairingFallback = false
             self.pendingResponseWrite = nil
@@ -819,48 +932,18 @@ extension ESP32BridgeManager: CBCentralManagerDelegate {
     nonisolated func centralManager(_ central: CBCentralManager,
                                     didFailToConnect peripheral: CBPeripheral,
                                     error: Error?) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
-            Self.log.error("Failed to connect: \(error?.localizedDescription ?? "unknown")")
-            self.cancelPairingTimers()
-            self.pendingResponseWrite = nil
-            self.lastError = error?.localizedDescription
-            self.peripheral = nil
-            self.writeChar = nil
-            self.notifyChar = nil
-            self.notifySubscriptionReady = false
-            self.resetPendingWrites()
-            self.connectedPeripheralName = nil
-            self.scheduleReconnect()
+            self.handleConnectFailure(peripheralIdentifier: identifier, error: error)
         }
     }
 
     nonisolated func centralManager(_ central: CBCentralManager,
                                     didDisconnectPeripheral peripheral: CBPeripheral,
                                     error: Error?) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
-            Self.log.info("Disconnected: \(error?.localizedDescription ?? "peer closed")")
-            self.cancelPairingTimers()
-            self.pendingResponseWrite = nil
-            self.peripheral = nil
-            self.writeChar = nil
-            self.notifyChar = nil
-            self.notifySubscriptionReady = false
-            self.resetPendingWrites()
-            self.connectedPeripheralName = nil
-            if self.forgetting {
-                // Link dropped during forget flow (write ACK may never arrive).
-                // completeForget() is idempotent — safe even though peripheral
-                // is already nil; it clears persisted selection + resets forgetting.
-                self.completeForget()
-            } else if self.selectedBuddyIdentifier == nil {
-                if self.status != .off {
-                    self.status = .noSelection
-                }
-            } else if self.status == .pairRejected {
-                // Don't auto-reconnect after rejection; user must act.
-            } else if self.status != .off {
-                self.scheduleReconnect()
-            }
+            self.handlePeripheralDisconnect(peripheralIdentifier: identifier, error: error)
         }
     }
 }
@@ -869,7 +952,9 @@ extension ESP32BridgeManager: CBCentralManagerDelegate {
 
 extension ESP32BridgeManager: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
+            guard self.isActivePeripheral(identifier) else { return }
             if let error {
                 Self.log.error("discoverServices error: \(error.localizedDescription)")
                 self.lastError = error.localizedDescription
@@ -891,7 +976,9 @@ extension ESP32BridgeManager: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral,
                                 didDiscoverCharacteristicsFor service: CBService,
                                 error: Error?) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
+            guard self.isActivePeripheral(identifier) else { return }
             if let error {
                 Self.log.error("discoverCharacteristics error: \(error.localizedDescription)")
                 self.lastError = error.localizedDescription
@@ -927,7 +1014,9 @@ extension ESP32BridgeManager: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral,
                                 didUpdateNotificationStateFor characteristic: CBCharacteristic,
                                 error: Error?) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
+            guard self.isActivePeripheral(identifier) else { return }
             guard characteristic.uuid == CBUUID(string: ESP32Protocol.notifyCharacteristicUUID) else {
                 return
             }
@@ -962,7 +1051,9 @@ extension ESP32BridgeManager: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral,
                                 didWriteValueFor characteristic: CBCharacteristic,
                                 error: Error?) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
+            guard self.isActivePeripheral(identifier) else { return }
             guard characteristic.uuid == CBUUID(string: ESP32Protocol.writeCharacteristicUUID) else {
                 return
             }
@@ -1003,8 +1094,9 @@ extension ESP32BridgeManager: CBPeripheralDelegate {
     }
 
     nonisolated func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
+        let identifier = peripheral.identifier
         Task { @MainActor in
-            guard self.peripheral?.identifier == peripheral.identifier else { return }
+            guard self.isActivePeripheral(identifier) else { return }
             self.drainPendingWrites()
         }
     }
@@ -1012,26 +1104,14 @@ extension ESP32BridgeManager: CBPeripheralDelegate {
     nonisolated func peripheral(_ peripheral: CBPeripheral,
                                 didUpdateValueFor characteristic: CBCharacteristic,
                                 error: Error?) {
+        let identifier = peripheral.identifier
+        let characteristicUUID = characteristic.uuid
+        let value = characteristic.value
         Task { @MainActor in
-            if let error {
-                Self.log.error("didUpdateValue error: \(error.localizedDescription)")
-                return
-            }
-            guard characteristic.uuid == CBUUID(string: ESP32Protocol.notifyCharacteristicUUID),
-                  let data = characteristic.value,
-                  let event = BuddyUplinkEvent(payload: data) else {
-                return
-            }
-            switch event {
-            case .pairResponse(let response):
-                self.handlePairResponse(response)
-            case .focus(let mascot):
-                Self.log.info("Button event: mascot=\(mascot.sourceName)")
-                self.onFocusRequest?(mascot)
-            case .command(let command):
-                Self.log.info("Buddy control event: command=\(String(describing: command)) raw=\(command.rawValue)")
-                self.onControlCommand?(command)
-            }
+            self.handleUplinkValue(peripheralIdentifier: identifier,
+                                   characteristicUUID: characteristicUUID,
+                                   value: value,
+                                   error: error)
         }
     }
 
