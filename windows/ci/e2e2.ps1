@@ -1,4 +1,4 @@
-# Gate E2E-2 on Windows (#108, docs/plan-windows-linux.md §7, phase 4).
+# Gate E2E-2 on Windows (#108, docs/build-windows-linux.md §7, phase 4).
 #
 # The Linux gate is linux/ci/e2e2.sh; this is its Windows half, and it covers
 # what a Windows host must prove that a compile lane cannot: the real `claude`
