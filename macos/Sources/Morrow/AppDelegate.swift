@@ -21,7 +21,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Held for the life of the process; the kernel releases it on exit.
     private var islandLockFD: Int32 = -1
     /// Watches the launcher of an isolated run (see `watchLauncherIfNeeded`).
-    private var launcherWatchdog: Timer?
+    private var launcherWatchdog: DispatchSourceTimer?
     let appState = AppState()
 
     /// Makes this process the only island on the Mac.
@@ -104,18 +104,23 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// `bench.sh` kills its instance on exit, but a `kill -9` on the script or
     /// a crash leaves it running, and a stray second island is a second notch
-    /// the user has to find and quit. The launcher pid is checked once a
-    /// second; only isolated runs are watched.
+    /// the user has to find and quit. The launcher pid is checked on a background
+    /// queue: a main-run-loop timer here showed up in the idle benchmark as one
+    /// hosting layout pass per tick.
     private func watchLauncherIfNeeded() {
         guard RuntimeEnvironment.isIsolated, let launcher = RuntimeEnvironment.launcherPID else { return }
-        let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now() + 1, repeating: 1, leeway: .milliseconds(200))
+        timer.setEventHandler { [weak self] in
             guard kill(launcher, 0) != 0 else { return }
             Self.log.notice("Launcher \(launcher, privacy: .public) is gone: quitting this isolated island")
-            self?.launcherWatchdog?.invalidate()
-            self?.launcherWatchdog = nil
-            NSApp.terminate(nil)
+            DispatchQueue.main.async {
+                self?.launcherWatchdog?.cancel()
+                self?.launcherWatchdog = nil
+                NSApp.terminate(nil)
+            }
         }
-        timer.tolerance = 0.5
+        timer.resume()
         launcherWatchdog = timer
     }
 
