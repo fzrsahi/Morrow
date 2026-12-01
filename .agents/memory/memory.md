@@ -15,6 +15,7 @@ This folder replaces the old implementation plans and progress boards. Those doc
 | [2026-11-27.md](2026-11-27.md) | Bridge binary symlink resolution during install (#479): `ConfigInstaller.installBridgeBinary` now prefers `Helpers/morrow-bridge` (and `execDir/morrow-bridge`), resolves symlinks via … |
 | [2026-11-29.md](2026-11-29.md) | SessionDiscoveryCoordinator watcher teardown and box lifetime (#496): Issue #496 removed `self` capture and `DispatchQueue.main.sync` from `SessionDiscoveryCoordinator.deinit` via a `nonisolated … |
 | [2026-11-30.md](2026-11-30.md) | Menu bar Appearance tile icon redesign (#501): Issue #501 replaced the generic `square.grid.3x3.fill` and `sparkles` SF Symbols on the Appearance quick-control tile in `StatusMenuPopoverView` with … |
+| [2026-12-01.md](2026-12-01.md) | Standalone fixer for stale Windows doc references (#474): Added a standalone, bash 3.2 compatible `fix-windows-doc-refs.sh` with `--check`/`--apply` modes and a temp-fixture test script; it reports … |
 
 <!-- END GENERATED INDEX -->
 
