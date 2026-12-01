@@ -729,6 +729,47 @@ public final class MailManager: ObservableObject {
         return "\(max(0, count))"
     }
 
+    /// Splits the sender allowlist into lowercase entries. Entries may be separated by
+    /// commas, semicolons, or newlines; blank entries are dropped. An empty result means
+    /// "no filter", not "block everything".
+    nonisolated public static func senderAllowlistEntries(_ allowlist: String) -> [String] {
+        allowlist
+            .components(separatedBy: CharacterSet(charactersIn: ",;\n"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+    }
+
+    /// Returns `true` when the sender passes the allowlist. Entry forms:
+    /// `*` matches everyone, `name@example.com` matches one address, `@example.com`
+    /// matches a domain, `example.com` matches a domain or subdomain, and any other
+    /// text matches the display name or address as a substring.
+    nonisolated public static func senderMatchesAllowlist(_ senderRaw: String, entries: [String]) -> Bool {
+        guard !entries.isEmpty else { return true }
+        let (name, email) = MailItem.parseSender(senderRaw)
+        let lowerEmail = email.lowercased()
+        let lowerName = name.lowercased()
+        for entry in entries {
+            if entry == "*" { return true }
+            if entry.hasPrefix("@") {
+                if lowerEmail.hasSuffix(entry) { return true }
+                continue
+            }
+            if entry.contains("@") {
+                if lowerEmail == entry { return true }
+                continue
+            }
+            if lowerEmail.hasSuffix("@" + entry) || lowerEmail.hasSuffix("." + entry) { return true }
+            if lowerName.contains(entry) { return true }
+        }
+        return false
+    }
+
+    /// Convenience wrapper: `true` when the sender passes `allowlist`, or when the
+    /// allowlist has no entries.
+    nonisolated public static func isSenderAllowed(_ senderRaw: String, allowlist: String) -> Bool {
+        senderMatchesAllowlist(senderRaw, entries: senderAllowlistEntries(allowlist))
+    }
+
     /// Extracts an integer badge count from Dock's localized `AXStatusLabel` string (e.g. "14,472").
     nonisolated public static func parseDockBadgeCount(_ raw: String?) -> Int? {
         guard let raw else { return nil }
@@ -809,10 +850,16 @@ public final class MailManager: ObservableObject {
             }
         }
 
-        // 2. Mail list (filtered to recent 7-day window)
+        // 2. Mail list (filtered to recent 7-day window, then to the sender allowlist)
         var parsedItems: [MailItem] = []
         if parts.count > 1 {
             let lines = parts[1].components(separatedBy: "<#LINE#>").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            let allowlistEntries = Self.senderAllowlistEntries(
+                UserDefaults.standard.string(forKey: SettingsKey.mailAllowedSenders) ?? ""
+            )
+            let filterEnabled = (UserDefaults.standard.object(forKey: SettingsKey.mailFilterEnabled) as? Bool)
+                ?? SettingsDefaults.mailFilterEnabled
+            let filterActive = filterEnabled && !allowlistEntries.isEmpty
 
             for line in lines {
                 let fields = line.components(separatedBy: "<|>")
@@ -824,6 +871,9 @@ public final class MailManager: ObservableObject {
                     continue
                 }
                 let senderRaw = fields[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !filterActive || Self.senderMatchesAllowlist(senderRaw, entries: allowlistEntries) else {
+                    continue
+                }
                 let subject = fields[2].trimmingCharacters(in: .whitespacesAndNewlines)
                 let receivedDate = MailItem.parseISO8601Date(rawDate)
                 let dateReceived = receivedDate.map { MailItem.formatRelativeDate($0) } ?? "just now"
@@ -840,6 +890,12 @@ public final class MailManager: ObservableObject {
                     isRead: false
                 )
                 parsedItems.append(item)
+            }
+
+            // The script counts every recent unread message, so replace that count with
+            // the filtered one while the allowlist is active.
+            if filterActive {
+                parsedRecentCount = parsedItems.count
             }
         }
 
