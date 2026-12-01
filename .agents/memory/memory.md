@@ -1,0 +1,39 @@
+# Memory index
+
+This folder replaces the old implementation plans and progress boards. Those documents described work already in code. A dated record of what and why is enough.
+
+<!-- BEGIN GENERATED INDEX: run ./scripts/ci/memory-index.sh; do not hand-edit -->
+
+| File | Contents |
+|---|---|
+| [2026-11-16.md](2026-11-16.md) | Fork and rebrand (#47): CodeIsland became Morrow. Repo URLs, Homebrew cask, DMG and app names moved to `morrow`. |
+| [2026-11-21.md](2026-11-21.md) | Rust workspace and Tauri shell (#87 to #90, stack merged as `90cdbbf`): `morrow-protocol`, `morrow-ipc` with Unix domain sockets, `morrow-bridge` for Claude Code, and the Tauri X11 panel with … |
+| [2026-11-23.md](2026-11-23.md) | Discovery stack (#232, #244 to #248, #259 to #261, #266, #267, PRs #254 to #287): eleven store and process readers grew to thirteen configured readers. Backfill on attach, config root ladders, path … |
+| [2026-11-24.md](2026-11-24.md) | Swift power-banner parity (#399): `PowerBannerResolver` in `SystemMonitorManager.swift` holds the threshold chain and adapter-name rules as pure values; `morrow_core::power_banner` mirrors them with … |
+| [2026-11-25.md](2026-11-25.md) | Dead pointer_position references (#399): removed the last references to the `pointer_position` command that #374 had already deleted: the `a_definition_is_not_a_caller` guard test in `commands.rs` … |
+| [2026-11-26.md](2026-11-26.md) | Windows status duplicate and stale gate docs (#473): Removed the second Windows `claude:` print, its orphaned `let _ = site;` and the stale comment in `cli.rs`; corrected two stale claims in … |
+| [2026-11-27.md](2026-11-27.md) | Bridge binary symlink resolution during install (#479): `ConfigInstaller.installBridgeBinary` now prefers `Helpers/morrow-bridge` (and `execDir/morrow-bridge`), resolves symlinks via … |
+| [2026-11-29.md](2026-11-29.md) | SessionDiscoveryCoordinator watcher teardown and box lifetime (#496): Issue #496 removed `self` capture and `DispatchQueue.main.sync` from `SessionDiscoveryCoordinator.deinit` via a `nonisolated … |
+| [2026-11-30.md](2026-11-30.md) | Menu bar Appearance tile icon redesign (#501): Issue #501 replaced the generic `square.grid.3x3.fill` and `sparkles` SF Symbols on the Appearance quick-control tile in `StatusMenuPopoverView` with … |
+
+<!-- END GENERATED INDEX -->
+
+> Format: one row per dated file, generated from that file's first `## ` heading and its `- Landed:` line. Add a dated entry file, do not hand-edit the table, and run `./scripts/ci/memory-index.sh` before committing. `verify-local.sh` runs `--check` on every commit. If a merge conflicts in the table, resolve it by rerunning the script instead of choosing sides: the output is deterministic. Older entries keep their original text; if a decision changed, append `Superseded on YYYY-MM-DD` to that entry instead of rewriting it.
+
+## Entry format
+
+```markdown
+## <short topic> (#<issue or PR>)
+
+- Landed: <what changed, one sentence>
+- Where: <paths or modules>
+- Verified: <tests, CI, host gate, or "not yet">
+- Left open: <follow-up issue or gate>
+- Why: <the constraint or failure mode that drove the change>
+```
+
+Write entries in English. Name the actor: "PR #123 added" or "we rejected", not "it was added". Avoid em dashes and marketing language.
+
+## When to write an entry
+
+Write one whenever you implement code, not only when a PR merges. Read this index before starting work that touches an area listed here. Historical decisions that still bind the project belong in `docs/adr/`. Current build commands and limits belong in `docs/build-windows-linux.md`. This folder records what happened and why.
