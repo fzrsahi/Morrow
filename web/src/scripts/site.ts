@@ -3,7 +3,15 @@
 
 const root = document.documentElement;
 const metaTheme = document.getElementById('meta-theme-color');
+const favicon = document.getElementById('site-favicon') as HTMLLinkElement | null;
 const skinLabel = document.getElementById('stage-skin-label');
+
+const FAVICON_BY_THEME = {
+  pixel:
+    "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2020%2020'%3E%3Crect%20x='1'%20y='8'%20width='2'%20height='4'%20fill='%235264E8'/%3E%3Crect%20x='17'%20y='8'%20width='2'%20height='4'%20fill='%235264E8'/%3E%3Crect%20x='4'%20y='3'%20width='12'%20height='1'%20fill='%23fff'/%3E%3Crect%20x='3'%20y='4'%20width='14'%20height='12'%20fill='%23E2E8F0'/%3E%3Crect%20x='4'%20y='16'%20width='12'%20height='1'%20fill='%2394A3B8'/%3E%3Crect%20x='3'%20y='4'%20width='1'%20height='12'%20fill='%2394A3B8'/%3E%3Crect%20x='16'%20y='4'%20width='1'%20height='12'%20fill='%2394A3B8'/%3E%3Crect%20x='9'%20y='4'%20width='2'%20height='1'%20fill='%23FFE29A'/%3E%3Crect%20x='5'%20y='6'%20width='10'%20height='7'%20fill='%23080B14'/%3E%3Cg%20fill='%239BE9F5'%3E%3Crect%20x='6'%20y='9'%20width='1'%20height='1'/%3E%3Crect%20x='7'%20y='8'%20width='1'%20height='1'/%3E%3Crect%20x='8'%20y='9'%20width='1'%20height='1'/%3E%3Crect%20x='11'%20y='9'%20width='1'%20height='1'/%3E%3Crect%20x='12'%20y='8'%20width='1'%20height='1'/%3E%3Crect%20x='13'%20y='9'%20width='1'%20height='1'/%3E%3Crect%20x='8'%20y='11'%20width='1'%20height='1'/%3E%3Crect%20x='9'%20y='12'%20width='2'%20height='1'/%3E%3Crect%20x='11'%20y='11'%20width='1'%20height='1'/%3E%3C/g%3E%3Crect%20x='6'%20y='14'%20width='2'%20height='1'%20fill='%235264E8'/%3E%3Crect%20x='9'%20y='14'%20width='2'%20height='1'%20fill='%235264E8'/%3E%3Crect%20x='12'%20y='14'%20width='2'%20height='1'%20fill='%235264E8'/%3E%3C/svg%3E",
+  modern:
+    "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20x='5'%20y='24'%20width='5'%20height='14'%20rx='2.5'%20fill='%236C7BFF'/%3E%3Crect%20x='54'%20y='24'%20width='5'%20height='14'%20rx='2.5'%20fill='%236C7BFF'/%3E%3Crect%20x='9'%20y='8'%20width='46'%20height='48'%20rx='12'%20fill='%23CBD5E1'/%3E%3Ccircle%20cx='32'%20cy='13'%20r='2.2'%20fill='%23FFE29A'/%3E%3Crect%20x='15'%20y='18'%20width='34'%20height='25'%20rx='7.5'%20fill='%230B1020'%20stroke='%237DD3FC'%20stroke-width='1.5'/%3E%3Cg%20fill='none'%20stroke='%23A5ECFF'%20stroke-width='2.6'%20stroke-linecap='round'%3E%3Cpath%20d='M21%2030.5Q24.5%2025.5%2028%2030.5'/%3E%3Cpath%20d='M36%2030.5Q39.5%2025.5%2043%2030.5'/%3E%3Cpath%20d='M27%2036Q32%2040%2037%2036'/%3E%3C/g%3E%3Ccircle%20cx='26'%20cy='49.5'%20r='1.5'%20fill='%236C7BFF'/%3E%3Ccircle%20cx='32'%20cy='49.5'%20r='1.5'%20fill='%236C7BFF'/%3E%3Ccircle%20cx='38'%20cy='49.5'%20r='1.5'%20fill='%236C7BFF'/%3E%3C/svg%3E",
+};
 
 function applyTheme(theme: string) {
   root.dataset.theme = theme;
@@ -16,6 +24,7 @@ function applyTheme(theme: string) {
     button.setAttribute('aria-pressed', String(button.dataset.themeSet === theme));
   }
   metaTheme?.setAttribute('content', theme === 'modern' ? '#f3f5f8' : '#080b10');
+  favicon?.setAttribute('href', theme === 'modern' ? FAVICON_BY_THEME.modern : FAVICON_BY_THEME.pixel);
   if (skinLabel) {
     skinLabel.textContent = theme === 'modern' ? 'SKIN: MODERN CLEAN' : 'SKIN: PIXEL RETRO';
   }
