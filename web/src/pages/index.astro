@@ -172,6 +172,7 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
               aria-labelledby={`tab-${shot.id}`}
               class={`stage-panel${idx === 0 ? ' is-active' : ''}`}
               data-tab-panel={shot.id}
+              style={`--ratio: ${tileRatio(shot)}`}
             >
               <img
                 class="shot-pixel"
@@ -352,7 +353,7 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
       <div class="chapters">
         {chapterShots.map((shot, idx) => (
           <article class={`chapter${idx % 2 === 1 ? ' chapter--reverse' : ''}`} data-reveal>
-            <div class="chapter-media">
+            <div class="chapter-media" style={`--ratio: ${tileRatio(shot)}`}>
               <img
                 class="shot-pixel"
                 src={base + shot.pixel.src}
