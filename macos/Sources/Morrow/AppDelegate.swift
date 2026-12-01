@@ -19,6 +19,36 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private var standingAside = false
     let appState = AppState()
 
+    /// Makes this process the only island on the Mac.
+    ///
+    /// The hook-socket guard later in launch covers two copies that share
+    /// `/tmp/morrow-<uid>.sock`. This covers the two that do not: a copy given
+    /// its own `CODEISLAND_SOCKET_PATH`, and the pre-rename CodeIsland app,
+    /// which serves `/tmp/codeisland-<uid>.sock`. Either would draw a second
+    /// notch beside the first. Isolated runs never reach here: `bench.sh` and
+    /// previews need a second instance with its own socket.
+    ///
+    /// A running Morrow wins: it is brought forward and this process exits
+    /// without touching sessions, hooks or sockets. A running legacy CodeIsland
+    /// is asked to quit first — it is the same product under the old name.
+    private func claimSingleIsland() -> Bool {
+        let ownPID = ProcessInfo.processInfo.processIdentifier
+        for legacy in NSRunningApplication.runningApplications(withBundleIdentifier: "com.codeisland.app")
+        where legacy.processIdentifier != ownPID {
+            Self.log.notice("Quitting legacy CodeIsland (pid \(legacy.processIdentifier, privacy: .public)): one island per Mac")
+            legacy.terminate()
+        }
+        guard let other = NSRunningApplication.runningApplications(withBundleIdentifier: "com.morrow.app")
+            .first(where: { $0.processIdentifier != ownPID }) else {
+            return true
+        }
+        Self.log.error("Another Morrow (pid \(other.processIdentifier, privacy: .public)) is already running: this one quits and leaves it alone")
+        other.activate()
+        standingAside = true
+        NSApp.terminate(nil)
+        return false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Read before anything else: the launch Apple Event that says "login
         // item" is only current during this synchronous call.
@@ -30,6 +60,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let isolated = RuntimeEnvironment.isIsolated
+        // One island per Mac. The hook-socket guard below only stops two
+        // islands that share a socket; a copy launched with its own
+        // CODEISLAND_SOCKET_PATH, and the pre-rename CodeIsland app on
+        // /tmp/codeisland-<uid>.sock, both slip past it and draw a second
+        // notch beside the first. Isolated runs (bench.sh, previews) are
+        // deliberate second instances and stay exempt.
+        if !isolated, !claimSingleIsland() { return }
         // Starts the benchmark's counter file when CODEISLAND_PERF_COUNTERS is set.
         _ = PerfCounters.shared
         // Feeds the values the panel bar shows into `IslandSignals`, so the bar
