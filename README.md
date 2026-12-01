@@ -232,20 +232,40 @@ Morrow writes these for you on launch (and repairs them if they drift); each can
 
 ## Installation
 
-### Homebrew (recommended)
+There is no package manager install yet. macOS has a release build; Linux and Windows are experimental ports that you build from source. See [docs/build-windows-linux.md](docs/build-windows-linux.md) for the full prerequisites and known limits.
+
+### macOS
+
+1. Download `Morrow.dmg` from the [latest release](https://github.com/fzrsahi/morrow/releases/latest).
+2. Open it and drag `Morrow.app` into Applications.
+3. Launch it. On first run macOS may ask for Local Network and Bluetooth access if you use the iPhone/Watch or ESP32 Buddy.
+4. Hooks are installed automatically for the AI tools it detects. For Codex, run `/hooks` once and trust the Morrow entries (see the Codex note below).
+
+The macOS build is signed and notarized. Sparkle handles updates from the release feed.
+
+### Windows (experimental beta)
+
+Windows ships as an unsigned NSIS `.exe` from a pre-release. It needs the WebView2 Runtime and runs as a per-user install.
+
+1. Open the [releases page](https://github.com/fzrsahi/Morrow/releases) and download the newest pre-release ending in `-beta.N`: the `.exe` and `SHA256SUMS.txt`.
+2. Verify the checksum in PowerShell: `Get-FileHash .\Morrow_<version>_x64-setup.exe -Algorithm SHA256`, then compare it with the matching line in `SHA256SUMS.txt`.
+3. Double-click the installer. Windows SmartScreen will warn because the beta is unsigned — choose **More info -> Run anyway**.
+4. Windows 11 includes WebView2; on Windows 10 install the Microsoft Edge WebView2 Evergreen Runtime first.
+
+Details, known limits, and how to capture a log are in [docs/windows-beta-releases.md](docs/windows-beta-releases.md). No Windows desktop gate has run on a real host yet.
+
+### Linux (experimental)
+
+There is no published Linux package yet. Build and run from source on an X11 desktop:
 
 ```bash
-brew tap wxtsky/tap
-brew install --cask morrow
+git clone https://github.com/fzrsahi/Morrow.git
+cd Morrow
+./scripts/ci/verify-local.sh
+(cd shared/desktop && bun install && bun run build && cargo tauri dev)
 ```
 
-### Manual download
-
-1. Download `Morrow.dmg` from the [latest release](https://github.com/fzrsahi/morrow/releases/latest)
-2. Drag `Morrow.app` into Applications
-3. Launch it — hooks are installed automatically for every AI tool it detects
-
-The app is signed and notarized, and keeps itself up to date through Sparkle.
+Prerequisites: Rust (see `rust-toolchain.toml`), Bun, Node, GTK3/WebKitGTK 4.1 development headers, and Tauri CLI. Wayland layer-shell, input-region and XDG Portal are not implemented; the supported path is X11. See [docs/build-windows-linux.md](docs/build-windows-linux.md) for the full command list and limits.
 
 ### iPhone & Apple Watch Buddy
 
