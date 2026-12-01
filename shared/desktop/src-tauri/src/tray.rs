@@ -165,7 +165,9 @@ pub fn render_tomo_rgba(pixel: bool) -> (Vec<u8>, u32, u32) {
             (10, 12),
             (11, 11),
         ] {
-            set_px(ex + 6, ey + 6, cyan);
+            // Use the same closure as the other pixels above: calling `set_px`
+            // here would borrow it twice while `fill_rect` is still live.
+            fill_rect(ex, ey, 1, 1, cyan);
         }
         for cx in [6, 9, 12] {
             fill_rect(cx, 14, 2, 1, indigo);

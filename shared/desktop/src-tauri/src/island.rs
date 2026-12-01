@@ -19,7 +19,7 @@ pub const LABEL: &str = "island";
 
 /// One startup line when the webview has loaded enough of the frontend to call
 /// back into Rust. Without it, `panel show ok` only means the HWND exists.
-static FRONTEND_REPORTED: AtomicBool = AtomicBool::new(false);
+pub(crate) static FRONTEND_REPORTED: AtomicBool = AtomicBool::new(false);
 
 /// The collapsed pill before the frontend has measured it, in logical
 /// pixels: about the macOS collapsed island on a screen without a notch
@@ -87,6 +87,13 @@ pub fn create(app: &App) -> tauri::Result<()> {
         "morrow: panel show {}",
         if shown.is_ok() { "ok" } else { "failed" }
     ));
+    if shown.is_ok() {
+        // #489: `show()` only proves a window exists. The watchdog reads the
+        // flag below and stays silent when the frontend mounts; Windows is
+        // where WebView2 is the unknown.
+        #[cfg(windows)]
+        crate::startup::watch_frontend(std::time::Instant::now(), &FRONTEND_REPORTED);
+    }
     shown
 }
 
@@ -105,7 +112,8 @@ pub fn set_island_size(
     radii: Option<morrow_platform::panel::Radii>,
     shoulders: Option<i32>,
 ) -> Result<(), String> {
-    if !FRONTEND_REPORTED.swap(true, Ordering::Relaxed) {
+    // #489: Release pairs with the startup watchdog's Acquire load.
+    if !FRONTEND_REPORTED.swap(true, Ordering::AcqRel) {
         crate::logfile::log("morrow: frontend reported island size");
     }
     if !(width.is_finite() && height.is_finite() && width >= 1.0 && height >= 1.0) {

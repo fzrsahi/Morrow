@@ -60,7 +60,8 @@ $env:MORROW_SMOKE = "1"
 cmd /c "morrow-app.exe >> morrow.log 2>&1"
 ```
 
-Attach `morrow.log` to the report. Its stages, in order, are `starting`, `endpoint bound`, `starting tauri runtime`, `building panel window`, `panel window built`, `showing panel`, and `panel show ok|failed`. The last line reached says where a hang begins.
+Attach `morrow.log` to the report. Its stages, in order, are `starting`, `WebView2 runtime: …`, `endpoint bound`, `starting tauri runtime`, `building panel window`, `panel window built`, `showing panel`, and `panel show ok|failed`. The last line reached says where a hang begins.
+On Windows, if `frontend reported island size` has not appeared 15 seconds after `panel show ok`, the log adds `startup state: no 'frontend reported island size' …` and a likely-cause line. That means the page never mounted (WebView2 missing or failed to load), not that the panel froze; the `WebView2 runtime` line above the stages says whether a runtime is installed.
 
 ## CI workflow (for @aazhrt)
 

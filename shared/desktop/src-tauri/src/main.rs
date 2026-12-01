@@ -29,6 +29,7 @@ mod sessions;
 mod settings;
 mod settings_window;
 mod sound;
+mod startup;
 mod transcripts;
 mod tray;
 mod workspace;
@@ -113,6 +114,9 @@ fn main() -> ExitCode {
     let smoke = std::env::var("MORROW_SMOKE").is_ok_and(|v| v == "1");
 
     logfile::log("morrow: starting");
+    // #489: record the runtime before the webview starts, so a later hang can
+    // be tied to a missing or old WebView2 install. No-op off Windows.
+    startup::log_webview2_runtime();
     let endpoint = current_endpoint();
     let server = match Server::bind(&endpoint) {
         Ok(server) => server,
