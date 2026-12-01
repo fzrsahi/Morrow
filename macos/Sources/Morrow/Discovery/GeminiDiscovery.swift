@@ -126,7 +126,7 @@ enum GeminiDiscovery {
 
     private static func readRecentFromGeminiTranscript(path: String) -> (String, String?, [ChatMessage]) {
         guard let data = FileManager.default.contents(atPath: path),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+              (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) != nil else {
             return (((path as NSString).lastPathComponent as NSString).deletingPathExtension, nil, [])
         }
         let text = String(data: data, encoding: .utf8) ?? ""
