@@ -113,7 +113,11 @@ enum ClaudeDiscovery {
                     ? nil
                     : claudeSession(for: process, root: root, recordedSessionId: sessionId, transcripts: transcripts)
             } else {
-                session = claudeSession(for: process, root: root, excluding: taken, transcripts: transcripts)
+                // `claimed` is filtered while scanning, so a claimed newest
+                // transcript does not hide an older unclaimed one. Sessions
+                // already taken by another process in this group stay excluded.
+                session = claudeSession(for: process, root: root, excluding: claimed, transcripts: transcripts)
+                if let session, taken.contains(session.sessionId) { return nil }
             }
             if let session { taken.insert(session.sessionId) }
             return session
@@ -210,8 +214,8 @@ enum ClaudeDiscovery {
         }
     }
 
-    /// One claude process → its CWD → the single most recent .jsonl under `root`
-    /// (or, given `recordedSessionId`, that session's own transcript).
+    /// One claude process → its CWD → the single most recent unclaimed .jsonl
+    /// under `root` (or, given `recordedSessionId`, that session's own transcript).
     private static func claudeSession(
         for process: ClaudeDiscoveryProcess,
         root: String,
@@ -222,11 +226,14 @@ enum ClaudeDiscovery {
         let projectPath = "\(root)/projects/\(process.cwd.claudeProjectDirEncoded())"
         guard let files = transcripts(projectPath) else { return nil }
 
-        // Find the most recently modified .jsonl that was written AFTER this process started
+        // Find the most recently modified unclaimed .jsonl that was written AFTER this process started
         var bestFile: String?
         var bestDate = Date.distantPast
         for file in files where file.modified > bestDate {
             if let recordedSessionId, file.name != recordedSessionId + ".jsonl" { continue }
+            // Skip claimed sessions here: rejecting the newest one after the scan
+            // would hide an older transcript that is still unclaimed.
+            if claimed.contains(String(file.name.dropLast(6))) { continue }
             // Skip files from old sessions: must be modified after process started
             if let start = process.startTime, file.modified < start.addingTimeInterval(-10) {
                 continue
@@ -244,7 +251,6 @@ enum ClaudeDiscovery {
         if bestDate.timeIntervalSinceNow < freshnessLimit { return nil }
 
         let sessionId = String(file.dropLast(6))
-        guard !claimed.contains(sessionId) else { return nil }
 
         let fullPath = "\(projectPath)/\(file)"
         let (model, messages) = readRecentFromTranscript(path: fullPath)
