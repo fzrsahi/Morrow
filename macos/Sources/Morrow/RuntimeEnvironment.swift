@@ -37,6 +37,17 @@ enum RuntimeEnvironment {
     /// on their own.
     static let perfDiscoveryEnabled = ProcessInfo.processInfo.environment["CODEISLAND_PERF_DISCOVERY"] == "1"
 
+    /// Pid of the shell that launched this isolated run (`MORROW_LAUNCHER_PID`,
+    /// set by `scripts/perf/bench.sh`). The app quits when that pid is gone, so
+    /// a killed benchmark cannot leave a second island — and a second notch —
+    /// behind. Nil for normal launches and for isolated runs started by hand.
+    static let launcherPID: Int32? = {
+        let environment = ProcessInfo.processInfo.environment
+        let raw = environment["MORROW_LAUNCHER_PID"] ?? environment["CODEISLAND_LAUNCHER_PID"]
+        guard let raw, let pid = Int32(raw), pid > 1 else { return nil }
+        return pid
+    }()
+
     /// Why an isolated launch can't go on, or nil. Without a socket of its
     /// own it would answer every hook on this Mac in place of the real app.
     static func isolationProblem(_ environment: [String: String]) -> String? {

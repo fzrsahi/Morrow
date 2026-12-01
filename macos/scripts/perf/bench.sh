@@ -219,6 +219,10 @@ if [[ "$KEEP_INSTALLED" == 0 ]]; then
     done
     (pgrep -x Morrow || pgrep -x CodeIsland) >/dev/null && die "a CodeIsland is still running; quit it and retry"
   fi
+else
+  if (pgrep -x Morrow || pgrep -x CodeIsland) >/dev/null; then
+    log "WARNING: --keep-installed leaves the running island up: a second notch is visible until this run ends (it quits with this script)"
+  fi
 fi
 
 ENV_JSON="$OUT_DIR/env.json"
@@ -280,6 +284,7 @@ launch() {  # launch <scenario> <run dir>
     start_discovery_writer
   fi
   env MORROW_ISOLATED=1 CODEISLAND_ISOLATED=1 \
+  MORROW_LAUNCHER_PID="$$" CODEISLAND_LAUNCHER_PID="$$" \
   MORROW_SOCKET_PATH="/tmp/morrow-bench-$$.sock" CODEISLAND_SOCKET_PATH="/tmp/codeisland-bench-$$.sock" \
   MORROW_PERF_COUNTERS="$dir/counters.json" \
   "${extra_env[@]+"${extra_env[@]}"}" \
