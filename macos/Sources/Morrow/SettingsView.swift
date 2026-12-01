@@ -5027,6 +5027,8 @@ private struct MailSettingsPage: View {
     @ObservedObject private var mailManager = MailManager.shared
     @AppStorage(SettingsKey.mailAutoPeekNewEmail) private var autoPeek = SettingsDefaults.mailAutoPeekNewEmail
     @AppStorage(SettingsKey.mailSoundEnabled) private var mailSoundEnabled = SettingsDefaults.mailSoundEnabled
+    @AppStorage(SettingsKey.mailFilterEnabled) private var mailFilterEnabled = SettingsDefaults.mailFilterEnabled
+    @AppStorage(SettingsKey.mailAllowedSenders) private var mailAllowedSenders = SettingsDefaults.mailAllowedSenders
     @AppStorage(SettingsKey.islandUITheme) private var islandUITheme = SettingsDefaults.islandUITheme
 
     var body: some View {
@@ -5073,6 +5075,22 @@ private struct MailSettingsPage: View {
                         MailManager.shared.triggerTestMailArrival()
                     } label: {
                         Label("Test Mail Arrival Animation", systemImage: "envelope.badge.fill")
+                    }
+                }
+
+                Section("Mail Filter") {
+                    Toggle("Only show mail from allowed senders", isOn: $mailFilterEnabled)
+                    Text("Hides every other sender from the notch badge, the recent list and the arrival animation. Apple Mail.app keeps receiving all mail.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    if mailFilterEnabled {
+                        TextField("name@example.com, @company.com, Alex Chen", text: $mailAllowedSenders, axis: .vertical)
+                            .lineLimit(2...6)
+                            .textFieldStyle(.roundedBorder)
+                        Text("Separate entries with commas or new lines. Use an address for one sender, @domain.com for a whole domain, or a name fragment. The list stays disabled while it is empty.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 

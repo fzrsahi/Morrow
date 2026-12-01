@@ -515,6 +515,8 @@ enum SettingsKey {
     static let mailAutoPeekNewEmail = "mailAutoPeekNewEmail"
     static let mailSoundEnabled = "mailSoundEnabled"
     static let mailPollingIntervalSeconds = "mailPollingIntervalSeconds"
+    static let mailFilterEnabled = "mailFilterEnabled"
+    static let mailAllowedSenders = "mailAllowedSenders"
 }
 
 struct SettingsDefaults {
@@ -668,6 +670,8 @@ struct SettingsDefaults {
     static let mailAutoPeekNewEmail = true
     static let mailSoundEnabled = true
     static let mailPollingIntervalSeconds = 45
+    static let mailFilterEnabled = false
+    static let mailAllowedSenders = ""
 }
 
 @MainActor
@@ -796,6 +800,8 @@ class SettingsManager {
             SettingsKey.mailAutoPeekNewEmail: SettingsDefaults.mailAutoPeekNewEmail,
             SettingsKey.mailSoundEnabled: SettingsDefaults.mailSoundEnabled,
             SettingsKey.mailPollingIntervalSeconds: SettingsDefaults.mailPollingIntervalSeconds,
+            SettingsKey.mailFilterEnabled: SettingsDefaults.mailFilterEnabled,
+            SettingsKey.mailAllowedSenders: SettingsDefaults.mailAllowedSenders,
         ])
     }
 
