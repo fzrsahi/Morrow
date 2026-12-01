@@ -15,7 +15,16 @@ public enum PrayerTimeCalculator {
     ) -> DailyPrayerSchedule {
         let latRad = d2r(coordinates.latitude)
         let lonDeg = coordinates.longitude
-        let tzHours = Double(timeZone.secondsFromGMT()) / 3600.0
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        var noonComponents = DateComponents()
+        noonComponents.year = day.year
+        noonComponents.month = day.month
+        noonComponents.day = day.day
+        noonComponents.hour = 12
+        let targetDate = cal.date(from: noonComponents) ?? Date()
+        let tzHours = Double(timeZone.secondsFromGMT(for: targetDate)) / 3600.0
 
         // 1. Julian Day at 12h UT
         let jd = JulianDayCalculator.julianDay(year: day.year, month: day.month, day: Double(day.day))
@@ -137,9 +146,6 @@ public enum PrayerTimeCalculator {
         }
 
         // Build Dates
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = timeZone
-
         func toDate(_ hours: Double) -> Date {
             let totalMinutes: Int
             if method.usesCeilRounding {
@@ -151,8 +157,8 @@ public enum PrayerTimeCalculator {
             var comps = DateComponents()
             comps.year = day.year
             comps.month = day.month
-            comps.day = day.day
-            comps.hour = (totalMinutes / 60) % 24
+            comps.day = day.day + totalMinutes / (24 * 60)
+            comps.hour = (totalMinutes % (24 * 60)) / 60
             comps.minute = totalMinutes % 60
             comps.second = 0
             return cal.date(from: comps) ?? Date()
