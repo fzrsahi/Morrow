@@ -72,6 +72,20 @@ final class AppState {
             PushNotifier.shared.requestsChanged()
         }
     }
+
+    /// The approval queued for `sessionId` right now, if any.
+    ///
+    /// A card is built from a snapshot of the queue and drawn later. By then
+    /// the request may be answered or dropped, so a stored index can point
+    /// past the end of the array — or at a different session's request. Ask
+    /// the queue again when the row draws instead of trusting an old index.
+    func approval(forSession sessionId: String) -> (index: Int, request: PermissionRequest)? {
+        for (index, request) in permissionQueue.enumerated()
+        where (request.event.sessionId ?? "default") == sessionId {
+            return (index, request)
+        }
+        return nil
+    }
     var questionQueue: [QuestionRequest] = [] {
         didSet {
             // A close lasts as long as its request: once answered, skipped or

@@ -17,7 +17,6 @@ struct PixelRetroSessionCardView: View {
     var isCompactRow: Bool = false
     var compactProjectWidth: CGFloat = 150
     var compactStatusWidth: CGFloat = 64
-    var approvalQueueIndex: Int? = nil
     var hasHiddenPendingQuestion: Bool = false
     var isHovered: Bool = false
     var fontSize: CGFloat = 11
@@ -36,6 +35,11 @@ struct PixelRetroSessionCardView: View {
     @State private var deleteHovered = false
 
     private var cardStatus: SessionCardStatus { SessionCardStatus(session) }
+    /// The approval this card shows, resolved when it draws (see
+    /// `AppState.approval(forSession:)`).
+    private var approval: (index: Int, request: PermissionRequest)? {
+        appState.approval(forSession: sessionId)
+    }
     private var aiLineLimit: Int? { aiMessageLines > 0 ? aiMessageLines : nil }
     private var cardMascotAnimating: Bool { mascotAnimationsActive && session.status != .idle }
 
@@ -104,8 +108,8 @@ struct PixelRetroSessionCardView: View {
                 header16BitRow
 
                 // Inline Approval Block
-                if session.status == .waitingApproval, let idx = approvalQueueIndex {
-                    approval16BitBlock(queueIndex: idx)
+                if session.status == .waitingApproval, let approval {
+                    approval16BitBlock(event: approval.request.event)
                 }
 
                 // Cursor external question
@@ -377,8 +381,7 @@ struct PixelRetroSessionCardView: View {
     // MARK: - 16-Bit Approval Prompt Block
 
     @ViewBuilder
-    private func approval16BitBlock(queueIndex idx: Int) -> some View {
-        let event = appState.permissionQueue[idx].event
+    private func approval16BitBlock(event: HookEvent) -> some View {
         let tool = event.toolName ?? session.currentTool ?? "COMMAND"
 
         VStack(alignment: .leading, spacing: 4) {

@@ -6580,10 +6580,6 @@ private struct SessionListView: View {
                 CompactSessionRowMetrics.statusColumnWidth(fontSize: CompactSessionRowMetrics.statusFontSize(fontSize))
             )
             : (0, 0)
-        let approvalIndices: [String: Int] = Dictionary(
-            appState.permissionQueue.enumerated().map { ($0.element.event.sessionId ?? "default", $0.offset) },
-            uniquingKeysWith: { first, _ in first }
-        )
         let activeQuestionSessionId = appState.surface.questionSessionId
         let listSpacing = density == .compact ? CompactSessionRowMetrics.spacing : 6
         let listRows = sessionListRows(
@@ -6591,7 +6587,6 @@ private struct SessionListView: View {
             totalSessionCount: totalSessionCount,
             density: density,
             compactColumns: compactColumns,
-            approvalIndices: approvalIndices,
             activeQuestionSessionId: activeQuestionSessionId
         )
 
@@ -6665,7 +6660,6 @@ private struct SessionListView: View {
         totalSessionCount: Int,
         density: SessionListDensity,
         compactColumns: (project: CGFloat, status: CGFloat),
-        approvalIndices: [String: Int],
         activeQuestionSessionId: String?
     ) -> some View {
         if totalSessionCount == 0 {
@@ -6727,7 +6721,6 @@ private struct SessionListView: View {
 
                 case .session(let sessionId):
                     if let session = appState.sessions[sessionId] {
-                        let approvalIdx = approvalIndices[sessionId]
                         let hasHiddenQ = session.status == .waitingQuestion
                             && session.cursorPendingQuestion == nil
                             && appState.pendingQuestion(forSession: sessionId) != nil
@@ -6740,7 +6733,6 @@ private struct SessionListView: View {
                             density: density,
                             compactProjectWidth: compactColumns.project,
                             compactStatusWidth: compactColumns.status,
-                            approvalQueueIndex: approvalIdx,
                             hasHiddenPendingQuestion: hasHiddenQ
                         )
                     }
@@ -7869,7 +7861,6 @@ private struct SessionCard: View {
     /// Compact rows: column widths every row shares, so the words line up.
     var compactProjectWidth: CGFloat = 150
     var compactStatusWidth: CGFloat = 64
-    var approvalQueueIndex: Int? = nil
     var hasHiddenPendingQuestion: Bool = false
     @Environment(\.mascotAnimationsActive) private var mascotAnimationsActive
     @State private var hovering = false
@@ -7911,7 +7902,12 @@ private struct SessionCard: View {
         }
     }
     private var aiLineLimit: Int? { aiMessageLines > 0 ? aiMessageLines : nil }
-    private var isActiveApproval: Bool { approvalQueueIndex == 0 }
+    private var isActiveApproval: Bool { approval?.index == 0 }
+    /// The approval this card shows, resolved when it draws (see
+    /// `AppState.approval(forSession:)`).
+    private var approval: (index: Int, request: PermissionRequest)? {
+        appState.approval(forSession: sessionId)
+    }
     private var cardMascotAnimating: Bool { mascotAnimationsActive && session.status != .idle }
 
     private var isPixelRetro: Bool {
@@ -7949,7 +7945,7 @@ private struct SessionCard: View {
             return session.currentTool.map(LiveRow.tool) ?? .thinking
         case .needsYou:
             guard !showsExternalCursorQuestion,
-                  !(session.status == .waitingApproval && approvalQueueIndex != nil),
+                  !(session.status == .waitingApproval && approval != nil),
                   let tool = session.currentTool else { return nil }
             return .tool(tool)
         case .done, .idle, .stopped, .error:
@@ -7986,7 +7982,6 @@ private struct SessionCard: View {
                         isCompactRow: isCompactRow,
                         compactProjectWidth: compactProjectWidth,
                         compactStatusWidth: compactStatusWidth,
-                        approvalQueueIndex: approvalQueueIndex,
                         hasHiddenPendingQuestion: hasHiddenPendingQuestion,
                         isHovered: hovering,
                         fontSize: fontSize
@@ -8052,8 +8047,12 @@ private struct SessionCard: View {
                 comfortableHeader
 
                 // Inline approval controls (when user keeps panel in session list)
-                if session.status == .waitingApproval, let idx = approvalQueueIndex {
-                    approvalBlock(queueIndex: idx)
+                if session.status == .waitingApproval, let approval {
+                    approvalBlock(
+                        event: approval.request.event,
+                        position: approval.index + 1,
+                        total: appState.permissionQueue.count
+                    )
                 }
 
                 if showsExternalCursorQuestion {
@@ -8249,13 +8248,12 @@ private struct SessionCard: View {
     /// approval card's order, so a hand that learned one finds the same
     /// button in the same place on the other.
     @ViewBuilder
-    private func approvalBlock(queueIndex idx: Int) -> some View {
+    private func approvalBlock(event: HookEvent, position: Int, total: Int) -> some View {
         // Approval details require the provider's raw tool name; the
         // session itself may hold a friendly Codex activity label.
-        let event = appState.permissionQueue[idx].event
         let tool = event.toolName ?? session.currentTool ?? "Unknown"
         let input = event.toolInput
-        approvalRequestLine(tool: tool, input: input, position: idx + 1, total: appState.permissionQueue.count)
+        approvalRequestLine(tool: tool, input: input, position: position, total: total)
         inlineApprovalActions(tool: tool, event: event)
 
         // Expanded detail view
@@ -8401,7 +8399,7 @@ private struct SessionCard: View {
     /// when there is something to show there.
     private var compactExpands: Bool {
         guard cardStatus == .needsYou else { return false }
-        return (session.status == .waitingApproval && approvalQueueIndex != nil)
+        return (session.status == .waitingApproval && approval != nil)
             || showsExternalCursorQuestion
             || showsQuestionWaitingRow
             || session.currentTool != nil
@@ -8507,8 +8505,12 @@ private struct SessionCard: View {
 
     @ViewBuilder
     private var compactRequest: some View {
-        if session.status == .waitingApproval, let idx = approvalQueueIndex {
-            approvalBlock(queueIndex: idx)
+        if session.status == .waitingApproval, let approval {
+            approvalBlock(
+                event: approval.request.event,
+                position: approval.index + 1,
+                total: appState.permissionQueue.count
+            )
         } else if showsExternalCursorQuestion {
             cursorQuestionBlock
         } else if showsQuestionWaitingRow {

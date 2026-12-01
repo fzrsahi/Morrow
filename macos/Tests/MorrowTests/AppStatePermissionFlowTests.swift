@@ -964,6 +964,37 @@ final class AppStatePermissionFlowTests: XCTestCase {
         XCTAssertEqual(try extractPermissionBehavior(from: response), "allow")
     }
 
+    /// #553 — the cards used to keep a queue index from when the list was
+    /// built and read `permissionQueue[idx]` while drawing. Answering an
+    /// earlier request shifts the queue, so the next card's index either
+    /// pointed past the end (SIGTRAP: Index out of range) or at a different
+    /// session's request. The lookup must follow the queue, not an old index.
+    func testApprovalLookupFollowsTheQueueWhenAnEarlierRequestIsAnswered() async throws {
+        let appState = AppState()
+        let first = try makePermissionRequestEvent(sessionId: "s-first", toolName: "Bash")
+        let second = try makePermissionRequestEvent(sessionId: "s-second", toolName: "Read")
+
+        let firstTask = await startHookRequest { appState.handlePermissionRequest(first, continuation: $0) }
+        let secondTask = await startHookRequest { appState.handlePermissionRequest(second, continuation: $0) }
+
+        XCTAssertEqual(appState.approval(forSession: "s-first")?.index, 0)
+        XCTAssertEqual(appState.approval(forSession: "s-second")?.index, 1)
+
+        appState.approvePermission(expectedSessionId: "s-first")
+        _ = try await awaitValue(of: firstTask)
+
+        let resolved = appState.approval(forSession: "s-second")
+        XCTAssertEqual(resolved?.index, 0, "the answered request shifts everything after it")
+        XCTAssertEqual(resolved?.request.event.sessionId, "s-second")
+        XCTAssertEqual(resolved?.request.event.toolName, "Read")
+        XCTAssertNil(appState.approval(forSession: "s-first"), "an answered request is not a lookup hit")
+        XCTAssertNil(appState.approval(forSession: "s-never-asked"))
+
+        appState.denyPermission(expectedSessionId: "s-second")
+        _ = try await awaitValue(of: secondTask)
+        XCTAssertNil(appState.approval(forSession: "s-second"))
+    }
+
     /// The state F1 described: a dismissed session asking again must not leave
     /// the panel silent for everyone else.
     func testDismissedSessionAskingAgainDoesNotSilenceOtherSessions() async throws {
