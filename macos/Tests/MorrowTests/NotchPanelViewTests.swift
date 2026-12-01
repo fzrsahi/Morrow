@@ -561,3 +561,36 @@ final class NotchHoverInteractionTests: XCTestCase {
         )
     }
 }
+
+final class SessionCardDeleteMetricsTests: XCTestCase {
+    func testRevealOffsetStopsAtTheTrashStrip() {
+        XCTAssertEqual(SessionCardDeleteMetrics.revealOffset(for: 24), 24)
+        XCTAssertEqual(SessionCardDeleteMetrics.revealOffset(for: 80), 80)
+        XCTAssertEqual(SessionCardDeleteMetrics.revealOffset(for: 350), 96)
+        XCTAssertEqual(SessionCardDeleteMetrics.revealOffset(for: -12), 0)
+    }
+
+    func testCommitOffsetKeepsTheCardInsideThePanel() {
+        XCTAssertEqual(SessionCardDeleteMetrics.commitOffset, 96)
+        XCTAssertLessThanOrEqual(SessionCardDeleteMetrics.commitOffset, SessionCardDeleteMetrics.maxReveal)
+        XCTAssertLessThan(SessionCardDeleteMetrics.commitOffset, 350)
+    }
+
+    func testCommitRequiresPassingTheThreshold() {
+        XCTAssertFalse(SessionCardDeleteMetrics.shouldCommit(at: 80))
+        XCTAssertTrue(SessionCardDeleteMetrics.shouldCommit(at: 81))
+        XCTAssertTrue(
+            SessionCardDeleteMetrics.shouldCommit(
+                at: SessionCardDeleteMetrics.revealOffset(for: 900)
+            )
+        )
+    }
+
+    func testBackdropOpacityRampsThenCaps() {
+        XCTAssertEqual(SessionCardDeleteMetrics.backdropOpacity(for: 0), 0)
+        XCTAssertEqual(SessionCardDeleteMetrics.backdropOpacity(for: -5), 0)
+        XCTAssertEqual(SessionCardDeleteMetrics.backdropOpacity(for: 40), 0.5, accuracy: 0.001)
+        XCTAssertEqual(SessionCardDeleteMetrics.backdropOpacity(for: 80), 0.85, accuracy: 0.001)
+        XCTAssertEqual(SessionCardDeleteMetrics.backdropOpacity(for: 900), 0.85, accuracy: 0.001)
+    }
+}

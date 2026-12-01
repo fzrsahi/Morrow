@@ -7836,6 +7836,30 @@ func approvalInlineSummary(tool: String, toolDescription: String?, toolInput: [S
     return nil
 }
 
+/// Swipe-to-delete reveal geometry for an agent card (#484).
+/// The card fills the expanded panel, so the old unbounded drag and hardcoded
+/// 350pt commit pushed it almost entirely outside the panel and left a solid
+/// red backdrop across the whole surface. Only a short strip is needed to show
+/// the trash icon, so both the live drag and the commit stay within it.
+enum SessionCardDeleteMetrics {
+    static let commitThreshold: CGFloat = 80
+    static let maxReveal: CGFloat = 96
+
+    static func revealOffset(for translation: CGFloat) -> CGFloat {
+        min(max(0, translation), maxReveal)
+    }
+
+    static var commitOffset: CGFloat { maxReveal }
+
+    static func shouldCommit(at offset: CGFloat) -> Bool {
+        offset > commitThreshold
+    }
+
+    static func backdropOpacity(for offset: CGFloat) -> Double {
+        min(0.85, Double(max(0, offset)) / Double(commitThreshold))
+    }
+}
+
 private struct SessionCard: View {
     var appState: AppState
     let sessionId: String
@@ -7938,7 +7962,8 @@ private struct SessionCard: View {
             // Swipe right delete indicator
             if dragOffset > 0 {
                 RoundedRectangle(cornerRadius: isCompactRow ? 8 : 10)
-                    .fill(Color(red: 0.85, green: 0.25, blue: 0.25).opacity(min(0.85, Double(dragOffset) / 80.0)))
+                    .fill(Color(red: 0.85, green: 0.25, blue: 0.25)
+                        .opacity(SessionCardDeleteMetrics.backdropOpacity(for: dragOffset)))
                     .overlay(
                         HStack {
                             Image(systemName: "trash.fill")
@@ -7980,13 +8005,13 @@ private struct SessionCard: View {
             DragGesture(minimumDistance: 24)
                 .onChanged { value in
                     if value.translation.width > 0 && abs(value.translation.width) > abs(value.translation.height) * 1.5 {
-                        dragOffset = value.translation.width
+                        dragOffset = SessionCardDeleteMetrics.revealOffset(for: value.translation.width)
                     }
                 }
-                .onEnded { value in
-                    if dragOffset > 80 {
+                .onEnded { _ in
+                    if SessionCardDeleteMetrics.shouldCommit(at: dragOffset) {
                         withAnimation(.easeOut(duration: 0.18)) {
-                            dragOffset = 350
+                            dragOffset = SessionCardDeleteMetrics.commitOffset
                         }
                         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
