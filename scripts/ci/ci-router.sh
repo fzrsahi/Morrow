@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Print the Woodpecker lanes impacted by a set of changed files (#369).
-# This script is standalone: @aazhrt wires its output into the pipelines.
+# This script is standalone: the pipeline owner wires its output into the pipelines.
 # Full rule table: ci-router.sh --help
 
 set -eu

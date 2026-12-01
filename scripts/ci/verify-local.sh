@@ -72,14 +72,23 @@ if [ -n "$RESTRICTED_FILES" ]; then
     CURRENT_EMAIL=$(git config user.email 2>/dev/null || echo "")
     CURRENT_ACTOR="${GITHUB_ACTOR:-$CURRENT_USER}"
 
-    if [[ "$CURRENT_ACTOR" != *"aazhrt"* && "$CURRENT_EMAIL" != *"aazhrt"* && "$CURRENT_EMAIL" != *"muhammadazharr"* ]]; then
+    # Maintainer allowlist for the restricted zones (see .agents/docs/ownership.md).
+    MAINTAINERS="fzrsahi"
+    AUTHORIZED=0
+    for maintainer in $MAINTAINERS; do
+        case "$CURRENT_ACTOR" in *"$maintainer"*) AUTHORIZED=1 ;; esac
+        case "$CURRENT_EMAIL" in *"$maintainer"*) AUTHORIZED=1 ;; esac
+    done
+
+    if [ "$AUTHORIZED" -ne 1 ]; then
         echo "======================================================================"
         echo "BLOCKED: Restricted file modification detected!"
         echo "Files:"
         echo "$RESTRICTED_FILES"
         echo ""
-        echo "Policy: CI/CD pipelines (.woodpecker.yaml, .github/) are managed"
-        echo "exclusively by DevOps (@aazhrt). Refer to AGENTS.md §2."
+        echo "Policy: CI/CD pipelines (.woodpecker.yaml, .github/workflows/) and the"
+        echo "other restricted zones are maintained by the repository owner"
+        echo "(@fzrsahi). Refer to AGENTS.md Hard rules."
         echo ""
         echo "To add or modify test steps, provide an independent test script in"
         echo "'scripts/ci/' or coordinate via a GitHub RFC issue."

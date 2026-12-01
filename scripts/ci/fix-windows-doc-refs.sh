@@ -202,7 +202,7 @@ fi
 printf 'Found %d reference(s) on %d line(s) in %d file(s).\n' \
     "$REF_COUNT" "$LINE_COUNT" "$FILE_COUNT"
 if [ "$MODE" = check ]; then
-    printf 'ERROR: stale references remain; run %s --apply (as @aazhrt).\n' "$0" >&2
+    printf 'ERROR: stale references remain; run %s --apply (as a maintainer).\n' "$0" >&2
     exit 1
 fi
 printf 'Applied: %s -> %s in %d file(s).\n' "$OLD" "$NEW" "$FILE_COUNT"

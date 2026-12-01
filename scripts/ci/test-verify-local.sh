@@ -20,8 +20,8 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 echo "==> Setting up isolated test repository in $TMP_DIR..."
 cd "$TMP_DIR"
 git init -b main --quiet
-git config user.name "DevOps Admin"
-git config user.email "aazhrt@users.noreply.github.com"
+git config user.name "Repo Owner"
+git config user.email "fzrsahi@users.noreply.github.com"
 
 # Install verify-local.sh into tmp repo
 mkdir -p "$TMP_DIR/scripts/ci"
@@ -41,7 +41,7 @@ run_guard() {
 }
 
 # ------------------------------------------------------------------------------
-# Test 1: Non-restricted file modification by non-DevOps -> PASS
+# Test 1: Non-restricted file modification by non-maintainer -> PASS
 # ------------------------------------------------------------------------------
 echo -n "Test 1: Non-restricted modification by developer... "
 git checkout -b feat/app --quiet
@@ -58,9 +58,9 @@ fi
 git commit -m "amal feature" --quiet
 
 # ------------------------------------------------------------------------------
-# Test 2: Direct .woodpecker.yaml modification by non-DevOps -> BLOCKED
+# Test 2: Direct .woodpecker.yaml modification by non-maintainer -> BLOCKED
 # ------------------------------------------------------------------------------
-echo -n "Test 2: Direct restricted file edit by non-DevOps... "
+echo -n "Test 2: Direct restricted file edit by non-maintainer... "
 echo "hacked pipeline" >> .woodpecker.yaml
 git add .woodpecker.yaml
 if ! run_guard; then
@@ -72,7 +72,7 @@ fi
 git restore --staged .woodpecker.yaml
 git checkout -- .woodpecker.yaml
 
-echo -n "Test 2b: Direct .woodpecker/ directory edit by non-DevOps... "
+echo -n "Test 2b: Direct .woodpecker/ directory edit by non-maintainer... "
 mkdir -p .woodpecker
 echo "hacked pipeline" >> .woodpecker/01-linux.yaml
 git add .woodpecker/01-linux.yaml
@@ -86,11 +86,11 @@ git restore --staged .woodpecker/01-linux.yaml
 rm -rf .woodpecker
 
 # ------------------------------------------------------------------------------
-# Test 3: Direct .woodpecker.yaml modification by DevOps (@aazhrt) -> PASS
+# Test 3: Direct .woodpecker.yaml modification by the owner (@fzrsahi) -> PASS
 # ------------------------------------------------------------------------------
-echo -n "Test 3: Direct restricted file edit by DevOps (@aazhrt)... "
-git config user.name "aazhrt"
-git config user.email "aazhrt@users.noreply.github.com"
+echo -n "Test 3: Direct restricted file edit by the owner (@fzrsahi)... "
+git config user.name "fzrsahi"
+git config user.email "fzrsahi@users.noreply.github.com"
 echo "authorized pipeline update" >> .woodpecker.yaml
 git add .woodpecker.yaml
 if run_guard; then
@@ -106,11 +106,11 @@ git checkout -- .woodpecker.yaml
 # Test 4 (Issue #124): Upstream merge bringing .woodpecker.yaml -> MUST PASS
 # ------------------------------------------------------------------------------
 echo -n "Test 4 (Issue #124): Merge origin/main bringing CI update into feature... "
-# DevOps updates .woodpecker.yaml and app.txt on main
+# Repo owner updates .woodpecker.yaml and app.txt on main
 git checkout main --quiet
-git config user.name "aazhrt"
-git config user.email "aazhrt@users.noreply.github.com"
-echo "pipeline v2 by aazhrt" > .woodpecker.yaml
+git config user.name "fzrsahi"
+git config user.email "fzrsahi@users.noreply.github.com"
+echo "pipeline v2 by owner" > .woodpecker.yaml
 echo "conflict line on main" > app.txt
 git add .
 git commit -m "devops main update" --quiet

@@ -20,7 +20,7 @@ npm run preview  # serves the built site
 
 Build first, then copy `dist-web/` to the root of the `gh-pages` branch and commit
 there. Pages is configured to publish from that branch's root. Do not add a GitHub
-Actions workflow without @aazhrt's approval — CI files are owned separately.
+Actions workflow without maintainer approval — CI files are a restricted zone.
 
 ## Asset paths
 
