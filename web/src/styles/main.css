@@ -275,6 +275,67 @@ html[data-theme="pixel"] .notch-ear {
   color: var(--notch-ink);
 }
 
+.notch-links a[aria-current="location"] {
+  color: var(--notch-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+/* Compact menu, shown only when the full link row cannot fit. */
+.notch-menu-btn {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--notch-ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.menu-glyph {
+  display: grid;
+  gap: 3px;
+}
+
+.menu-glyph i {
+  display: block;
+  width: 13px;
+  height: 1.5px;
+  background: currentColor;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.notch-menu-btn[aria-expanded="true"] .menu-glyph i:nth-child(1) {
+  transform: translateY(4.5px) rotate(45deg);
+}
+
+.notch-menu-btn[aria-expanded="true"] .menu-glyph i:nth-child(2) {
+  opacity: 0;
+}
+
+.notch-menu-btn[aria-expanded="true"] .menu-glyph i:nth-child(3) {
+  transform: translateY(-4.5px) rotate(-45deg);
+}
+
+.notch-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: calc(var(--progress, 0) * 100%);
+  background: var(--accent);
+  border-radius: 999px;
+  pointer-events: none;
+  transition: width 120ms linear;
+}
+
 /* Segmented Pixel / Modern Switch inside the Notch */
 .theme-switch {
   display: inline-flex;
@@ -713,6 +774,236 @@ html[data-theme="pixel"] .section-title {
 }
 
 /* ==========================================================================
+   SURFACE MOSAIC (One wipe gesture across eight real app captures)
+   ========================================================================== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 12px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.eyebrow-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: pulse-dot 2.4s ease-out infinite;
+}
+
+.wipe-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+  margin-bottom: 20px;
+  padding: 12px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.wipe-modes {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+}
+
+.wipe-mode {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 180ms ease, color 180ms ease, transform 120ms ease;
+}
+
+.wipe-mode:hover {
+  color: var(--ink);
+}
+
+.wipe-mode:active {
+  transform: scale(0.97);
+}
+
+.wipe-mode[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.wipe-control {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: min(100%, 320px);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wipe-control input[type="range"] {
+  flex: 1;
+  min-width: 120px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: ew-resize;
+}
+
+.wipe-control input:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.wipe-control output {
+  min-width: 40px;
+  text-align: right;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.surface-tile {
+  position: relative;
+  aspect-ratio: var(--ratio, 3.5);
+  overflow: hidden;
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-card);
+  animation: tile-enter 520ms var(--ease-out) both;
+  animation-delay: calc(var(--tile) * 65ms);
+  transition: transform 200ms var(--ease-out), border-color 200ms ease;
+}
+
+.surface-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+/* Rows stretch to the tallest real capture; each frame fills its tile so no
+   empty card body is left under a shorter screenshot. */
+.surface-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #05070b;
+}
+
+.surface-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: clip-path 260ms var(--ease-out), opacity 220ms ease, transform 500ms var(--ease-out);
+}
+
+.surface-tile:hover .surface-img {
+  transform: scale(1.025);
+}
+
+.surface-img--pixel {
+  clip-path: inset(0 calc(100% - var(--wipe, 50%)) 0 0);
+}
+
+.surface-grid[data-mode="follow"] .surface-seam {
+  opacity: 0;
+}
+
+html[data-theme="pixel"] .surface-grid[data-mode="follow"] .surface-img--modern,
+html[data-theme="modern"] .surface-grid[data-mode="follow"] .surface-img--pixel {
+  opacity: 0;
+}
+
+html[data-theme="pixel"] .surface-grid[data-mode="follow"] .surface-img--pixel,
+html[data-theme="modern"] .surface-grid[data-mode="follow"] .surface-img--modern {
+  clip-path: none;
+}
+
+.surface-label {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(5, 7, 11, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--r-sm);
+  color: #f8fafc;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.surface-label b {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.surface-seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--wipe, 50%);
+  z-index: 2;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 14px rgba(0, 0, 0, 0.6);
+  transform: translateX(-1px);
+  opacity: 0.9;
+  transition: left 260ms var(--ease-out), opacity 180ms ease;
+  pointer-events: none;
+}
+
+@keyframes tile-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
    FEATURE SHOWCASE (Asymmetric Alternating Chapters — Real App Captures)
    ========================================================================== */
 .chapters {
@@ -951,7 +1242,7 @@ html[data-theme="pixel"] .section-title {
   max-width: 56ch;
 }
 
-.brew-bar {
+.install-bar {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -964,7 +1255,7 @@ html[data-theme="pixel"] .section-title {
   overflow-x: auto;
 }
 
-.brew-bar code {
+.install-bar code {
   font-family: var(--font-mono);
   font-size: 13.5px;
   color: #eef4f9;
@@ -984,6 +1275,12 @@ html[data-theme="pixel"] .section-title {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.install-note {
+  margin-top: 10px;
+  font-size: 0.82rem;
+  color: var(--muted, rgba(226, 232, 240, 0.65));
 }
 
 .install-links {
@@ -1096,12 +1393,49 @@ html[data-theme="pixel"] .section-title {
 @media (max-width: 680px) {
   .notch-links {
     display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 6px;
+    background: var(--notch-bg);
+    border: 1px solid var(--notch-border);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow-notch);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+
+  .notch-island.is-open .notch-links {
+    display: flex;
+    animation: panel-enter 200ms var(--ease-out);
+  }
+
+  .notch-links a {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border-radius: var(--r-sm);
+  }
+
+  .notch-links a:hover,
+  .notch-links a[aria-current="location"] {
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .notch-menu-btn {
+    display: inline-flex;
   }
 
   .notch-island {
     width: 100%;
     max-width: 390px;
     padding: 6px 8px 6px 12px;
+    gap: 8px;
   }
 
   .notch-ear {
@@ -1111,5 +1445,30 @@ html[data-theme="pixel"] .section-title {
   .theme-switch button {
     padding: 0 9px;
     font-size: 11px;
+  }
+
+  .menu-label {
+    display: none;
+  }
+
+  .surface-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wipe-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .wipe-modes {
+    justify-content: space-between;
+  }
+
+  .wipe-control {
+    min-width: 0;
+  }
+
+  .section-header > div:first-child {
+    min-width: 0;
   }
 }

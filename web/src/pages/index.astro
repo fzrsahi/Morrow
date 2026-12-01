@@ -14,9 +14,13 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
 const splitOptions = SPLIT_PRESETS.map((id) => FEATURE_SHOTS.find((s) => s.id === id)!);
 const defaultSplit = splitOptions[0];
 const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
+// Keep the whole capture visible in each mosaic tile, including skins with
+// slightly different heights, without adding or resampling any image.
+const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
+  Math.min(shot.pixel.width / shot.pixel.height, shot.modern.width / shot.modern.height);
 ---
 <!doctype html>
-<html lang="en" data-theme="pixel">
+<html lang="en" data-theme="pixel" data-type="software" data-radius="sharp" data-buttons="solid">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,7 +29,8 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
   <meta property="og:title" content="Morrow — Live Coding Agents &amp; Music in Your Notch">
   <meta property="og:description" content="Watch 30+ AI coding agents, approve tool calls inline, inspect Git commits, and follow synced lyrics in Pixel or Modern mode.">
   <meta property="og:type" content="website">
-  <link rel="icon" href={base + 'assets/logo.svg'} type="image/svg+xml">
+  <!-- Same artwork as macos/AppIcon.icon, inlined so no new asset file is added. -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2016%2016'%3E%3Crect%20x%3D'3'%20y%3D'6'%20width%3D'10'%20height%3D'4'%20rx%3D'2'%20fill%3D'%231a1a1a'%2F%3E%3Crect%20x%3D'5'%20y%3D'7'%20width%3D'2'%20height%3D'2'%20fill%3D'%23f5a623'%2F%3E%3Crect%20x%3D'9'%20y%3D'7'%20width%3D'2'%20height%3D'2'%20fill%3D'%23f5a623'%2F%3E%3Crect%20x%3D'6'%20y%3D'7'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fff'%2F%3E%3Crect%20x%3D'10'%20y%3D'7'%20width%3D'1'%20height%3D'1'%20fill%3D'%23fff'%2F%3E%3C%2Fsvg%3E" type="image/svg+xml">
   <meta name="theme-color" content="#080b10" id="meta-theme-color">
   <script is:inline>
     (() => {
@@ -34,15 +39,26 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
       document.documentElement.dataset.theme = theme;
       const meta = document.getElementById('meta-theme-color');
       if (meta) meta.setAttribute('content', theme === 'modern' ? '#f3f5f8' : '#080b10');
-      document.documentElement.classList.add('reveal-ready');
-      setTimeout(() => {
-        for (const el of document.querySelectorAll('[data-reveal]')) el.classList.add('is-visible');
-      }, 1400);
+      // Preload the LCP capture for the saved skin before the body is parsed.
+      const preload = document.createElement('link');
+      preload.rel = 'preload';
+      preload.as = 'image';
+      preload.href = new URL('shots/app/agents-' + theme + '.webp', document.baseURI).href;
+      preload.fetchPriority = 'high';
+      document.head.appendChild(preload);
+      // Only hide sections when the observer that will reveal them exists.
+      if ('IntersectionObserver' in window) {
+        document.documentElement.classList.add('reveal-ready');
+      }
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500;700&family=JetBrains+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500;700&family=JetBrains+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500;700&family=JetBrains+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap" media="print" onload="this.media='all'">
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500;700&family=JetBrains+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap">
+  </noscript>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -65,12 +81,18 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
         <span>Morrow</span>
       </a>
 
-      <nav class="notch-links" aria-label="Primary">
-        <a href="#compare">Pixel / Modern</a>
+      <nav class="notch-links" id="notch-links" aria-label="Primary">
+        <a href="#compare">Compare</a>
+        <a href="#surfaces">Surfaces</a>
         <a href="#features">Features</a>
         <a href="#agents">Agents</a>
         <a href="#install">Install</a>
       </nav>
+
+      <button class="notch-menu-btn" id="notch-menu-toggle" type="button" aria-expanded="false" aria-controls="notch-links">
+        <span class="menu-glyph" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="menu-label">Menu</span>
+      </button>
 
       <div class="theme-switch" role="group" aria-label="Notch theme skin">
         <button type="button" data-theme-set="pixel" aria-pressed="true">
@@ -80,6 +102,8 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
           <span class="switch-pip" aria-hidden="true"></span>Modern
         </button>
       </div>
+
+      <span class="notch-progress" aria-hidden="true"></span>
     </div>
   </header>
 
@@ -111,6 +135,9 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
                 aria-controls={`panel-${shot.id}`}
                 aria-selected={idx === 0 ? 'true' : 'false'}
                 data-tab-target={shot.id}
+                data-title={shot.title}
+                data-summary={shot.summary}
+                data-detail={shot.detail}
               >
                 {shot.label}
               </button>
@@ -240,6 +267,64 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
       </div>
     </section>
 
+    <!-- Live surface mosaic: one wipe gesture redraws every real capture -->
+    <section class="section wrap" id="surfaces" data-reveal>
+      <div class="section-header">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-pulse" aria-hidden="true"></span>08 surfaces · 02 skins · 01 gesture</p>
+          <h2 class="section-title">Every notch screen, wiped in real time</h2>
+        </div>
+        <p class="section-desc">
+          Drag once and all eight native captures redraw together. Switch to Follow skin when you want the whole page to pick the aesthetic for you.
+        </p>
+      </div>
+
+      <div class="wipe-toolbar">
+        <div class="wipe-modes" role="group" aria-label="Surface mosaic skin mode">
+          <button type="button" class="wipe-mode" id="wipe-mode-split" aria-pressed="true">Split all</button>
+          <button type="button" class="wipe-mode" id="wipe-mode-follow" aria-pressed="false">Follow skin</button>
+        </div>
+        <div class="wipe-control">
+          <label for="wipe-range">Pixel reveal</label>
+          <input id="wipe-range" type="range" min="0" max="100" value="50" aria-label="Pixel Retro reveal across all eight surfaces">
+          <output id="wipe-value" for="wipe-range">50%</output>
+        </div>
+      </div>
+
+      <p class="sr-only" id="wipe-status" role="status" aria-live="polite"></p>
+
+      <div class="surface-grid" id="surface-grid" data-mode="split" style="--wipe: 50%">
+        {FEATURE_SHOTS.map((shot, idx) => (
+          <div class="surface-tile" style={`--tile: ${idx}; --ratio: ${tileRatio(shot)}`}>
+            <div class="surface-frame">
+              <img
+                class="surface-img surface-img--modern"
+                src={base + shot.modern.src}
+                alt={shot.modern.alt}
+                width={shot.modern.width}
+                height={shot.modern.height}
+                loading="lazy"
+                decoding="async"
+                fetchpriority="low"
+              />
+              <img
+                class="surface-img surface-img--pixel"
+                src={base + shot.pixel.src}
+                alt={shot.pixel.alt}
+                width={shot.pixel.width}
+                height={shot.pixel.height}
+                loading="lazy"
+                decoding="async"
+                fetchpriority="low"
+              />
+              <span class="surface-label"><b>{String(idx + 1).padStart(2, '0')}</b> {shot.label}</span>
+              <span class="surface-seam" aria-hidden="true"></span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+
     <!-- All Feature Captures -->
     <section class="section wrap" id="features">
       <div class="section-header" data-reveal>
@@ -346,14 +431,15 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
     <section class="section wrap" id="install" data-reveal>
       <div class="install-box">
         <div>
-          <h2>Install Morrow on macOS</h2>
+          <h2>Install Morrow</h2>
           <p>
-            Signed and notarized via Homebrew cask. No prebuilt GitHub Releases binaries are published yet—use Homebrew on macOS 14+, or build the desktop targets from source.
+            macOS ships a signed and notarized DMG: download it from the latest release, drag <code>Morrow.app</code> into Applications, and launch. Windows is an unsigned beta installer and Linux is a source build on X11; both are experimental.
           </p>
-          <div class="brew-bar">
-            <code id="brew-cmd">brew tap wxtsky/tap &amp;&amp; brew install --cask morrow</code>
-            <button type="button" class="copy-btn" id="copy-brew">Copy</button>
+          <div class="install-bar">
+            <code id="install-cmd">git clone https://github.com/fzrsahi/Morrow.git &amp;&amp; cd Morrow &amp;&amp; ./scripts/ci/verify-local.sh</code>
+            <button type="button" class="copy-btn" id="copy-install">Copy</button>
           </div>
+          <p class="install-note">That command is the Linux source checkout and verification step. Windows and Linux host gates are still pending.</p>
         </div>
         <div class="install-links">
           <a class="btn btn--primary" href="https://github.com/fzrsahi/Morrow#installation" target="_blank" rel="noopener noreferrer">
@@ -378,133 +464,6 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
     </div>
   </footer>
 
-  <script define:vars={{ FEATURE_SHOTS, splitOptions, base }}>
-    const root = document.documentElement;
-    const metaTheme = document.getElementById('meta-theme-color');
-    const skinLabel = document.getElementById('stage-skin-label');
-    const themeBtns = [...document.querySelectorAll('[data-theme-set]')];
-
-    function applyTheme(theme) {
-      root.dataset.theme = theme;
-      localStorage.setItem('morrow-theme', theme);
-      for (const b of themeBtns) {
-        b.setAttribute('aria-pressed', String(b.dataset.themeSet === theme));
-      }
-      if (metaTheme) {
-        metaTheme.setAttribute('content', theme === 'modern' ? '#f3f5f8' : '#080b10');
-      }
-      if (skinLabel) {
-        skinLabel.textContent = theme === 'modern' ? 'SKIN: MODERN CLEAN' : 'SKIN: PIXEL RETRO';
-      }
-    }
-
-    applyTheme(root.dataset.theme === 'modern' ? 'modern' : 'pixel');
-    for (const b of themeBtns) {
-      b.addEventListener('click', () => applyTheme(b.dataset.themeSet));
-    }
-
-    // Scroll tightening on Notch Navbar
-    const notchHeader = document.getElementById('top');
-    const onScroll = () => {
-      if (!notchHeader) return;
-      notchHeader.classList.toggle('is-scrolled', window.scrollY > 24);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-
-    // Interactive Notch Stage Tabs
-    const tabBtns = [...document.querySelectorAll('[data-tab-target]')];
-    const tabPanels = [...document.querySelectorAll('[data-tab-panel]')];
-    const stageTitle = document.getElementById('stage-title');
-    const stageSummary = document.getElementById('stage-summary');
-    const stageDetail = document.getElementById('stage-detail');
-
-    function selectTab(id) {
-      const shot = FEATURE_SHOTS.find((s) => s.id === id);
-      if (!shot) return;
-      for (const b of tabBtns) {
-        b.setAttribute('aria-selected', String(b.dataset.tabTarget === id));
-      }
-      for (const p of tabPanels) {
-        p.classList.toggle('is-active', p.dataset.tabPanel === id);
-      }
-      if (stageTitle) stageTitle.textContent = shot.title;
-      if (stageSummary) stageSummary.textContent = shot.summary;
-      if (stageDetail) stageDetail.textContent = shot.detail;
-    }
-
-    for (const b of tabBtns) {
-      b.addEventListener('click', () => selectTab(b.dataset.tabTarget));
-    }
-
-    // Split-screen Pixel vs Modern Comparator
-    const splitArena = document.getElementById('split-arena');
-    const splitRange = document.getElementById('split-range');
-    const splitPixelImg = document.getElementById('split-img-pixel');
-    const splitModernImg = document.getElementById('split-img-modern');
-    const splitPills = [...document.querySelectorAll('[data-split-surface]')];
-
-    function setSplitPos(val) {
-      if (splitArena) splitArena.style.setProperty('--split', `${val}%`);
-    }
-
-    if (splitRange) {
-      splitRange.addEventListener('input', (e) => setSplitPos(e.target.value));
-    }
-
-    for (const pill of splitPills) {
-      pill.addEventListener('click', () => {
-        const target = splitOptions.find((s) => s.id === pill.dataset.splitSurface);
-        if (!target) return;
-        for (const p of splitPills) p.setAttribute('aria-pressed', String(p === pill));
-        if (splitPixelImg) {
-          splitPixelImg.src = base + target.pixel.src;
-          splitPixelImg.alt = target.pixel.alt;
-          splitPixelImg.width = target.pixel.width;
-          splitPixelImg.height = target.pixel.height;
-        }
-        if (splitModernImg) {
-          splitModernImg.src = base + target.modern.src;
-          splitModernImg.alt = target.modern.alt;
-          splitModernImg.width = target.modern.width;
-          splitModernImg.height = target.modern.height;
-        }
-      });
-    }
-
-    // Copy Homebrew Command
-    const copyBtn = document.getElementById('copy-brew');
-    const brewCmd = document.getElementById('brew-cmd');
-    if (copyBtn && brewCmd) {
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(brewCmd.textContent.trim());
-          copyBtn.textContent = 'Copied';
-          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1600);
-        } catch {
-          copyBtn.textContent = 'Select & copy';
-        }
-      });
-    }
-
-    // IntersectionObserver Reveal
-    const revealEls = [...document.querySelectorAll('[data-reveal]')];
-    if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver(
-        (entries) => {
-          for (const entry of entries) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('is-visible');
-              io.unobserve(entry.target);
-            }
-          }
-        },
-        { threshold: 0.12 }
-      );
-      for (const el of revealEls) io.observe(el);
-    } else {
-      for (const el of revealEls) el.classList.add('is-visible');
-    }
-  </script>
+  <script src="../scripts/site.ts"></script>
 </body>
 </html>
