@@ -3046,6 +3046,18 @@ struct ConfigInstaller {
 
     // MARK: - Kimi Code CLI (TOML hooks)
 
+    /// The hook command as a complete TOML basic string literal. When `$HOME`
+    /// has whitespace the bridge path is quoted for the shell; those shell
+    /// quotes and any backslashes in the path must then be escaped again for
+    /// TOML, or `command = "..."` ends early and the file is invalid (#521).
+    /// Pure so the spaced/backslash path can be tested without a real home.
+    static func kimiHookCommandLiteral(bridgeCommand: String, source: String) -> String {
+        let quotedBridge = bridgeCommand.rangeOfCharacter(from: .whitespacesAndNewlines) != nil
+            ? "\"\(bridgeCommand)\""
+            : bridgeCommand
+        return RemoteInstaller.quotedLiteral("\(quotedBridge) --source \(source)")
+    }
+
     internal static func installKimiHooks(cli: CLIConfig, fm: FileManager) -> Bool {
         let path = cli.fullPath
         var contents = ""
@@ -3067,14 +3079,11 @@ struct ConfigInstaller {
             }
             .joined(separator: "\n")
 
-        let quotedBridge = bridgeCommand.rangeOfCharacter(from: .whitespacesAndNewlines) != nil
-            ? "\"\(bridgeCommand)\""
-            : bridgeCommand
-        let baseCommand = "\(quotedBridge) --source \(cli.source)"
+        let commandLiteral = kimiHookCommandLiteral(bridgeCommand: bridgeCommand, source: cli.source)
 
         var hookBlocks: [String] = []
         for (event, timeout, _) in cli.events {
-            var block = "[[hooks]]\nevent = \"\(event)\"\ncommand = \"\(baseCommand)\"\ntimeout = \(timeout)"
+            var block = "[[hooks]]\nevent = \"\(event)\"\ncommand = \(commandLiteral)\ntimeout = \(timeout)"
             if event == "PreToolUse" || event == "PostToolUse" || event == "PostToolUseFailure" {
                 block += "\nmatcher = \".*\""
             }

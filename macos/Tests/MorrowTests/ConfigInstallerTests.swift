@@ -27,6 +27,54 @@ final class ConfigInstallerTests: XCTestCase {
         return hooks.compactMap { $0 as? [String: Any] }
     }
 
+    private enum TOMLDecodeError: Error { case invalidBasicString }
+
+    /// Decode just enough of a TOML basic string to prove the hook command
+    /// round-trips its quotes and backslashes (#521). A raw inner `"` fails.
+    private func tomlBasicStringValue(_ literal: String) throws -> String {
+        guard literal.count >= 2, literal.first == "\"", literal.last == "\"" else {
+            throw TOMLDecodeError.invalidBasicString
+        }
+        var value = ""
+        var index = literal.index(after: literal.startIndex)
+        let end = literal.index(before: literal.endIndex)
+        while index < end {
+            let char = literal[index]
+            if char == "\\" {
+                index = literal.index(after: index)
+                guard index < end else { throw TOMLDecodeError.invalidBasicString }
+                switch literal[index] {
+                case "\\": value.append("\\")
+                case "\"": value.append("\"")
+                case "n": value.append("\n")
+                case "r": value.append("\r")
+                case "t": value.append("\t")
+                case "b": value.append("\u{08}")
+                case "f": value.append("\u{0C}")
+                case "u":
+                    let hexStart = literal.index(after: index)
+                    guard literal.distance(from: hexStart, to: end) >= 4 else {
+                        throw TOMLDecodeError.invalidBasicString
+                    }
+                    let hexEnd = literal.index(hexStart, offsetBy: 4)
+                    guard let code = UInt32(literal[hexStart..<hexEnd], radix: 16),
+                          let scalar = Unicode.Scalar(code) else {
+                        throw TOMLDecodeError.invalidBasicString
+                    }
+                    value.unicodeScalars.append(scalar)
+                    index = hexEnd
+                    continue
+                default: throw TOMLDecodeError.invalidBasicString
+                }
+            } else {
+                guard char != "\"" else { throw TOMLDecodeError.invalidBasicString }
+                value.append(char)
+            }
+            index = literal.index(after: index)
+        }
+        return value
+    }
+
     func testQoderConfigIncludesPermissionRequestHook() throws {
         let cli = try XCTUnwrap(ConfigInstaller.allCLIs.first { $0.source == "qoder" })
         XCTAssertEqual(cli.format, .claude)
@@ -629,6 +677,14 @@ final class ConfigInstallerTests: XCTestCase {
         XCTAssertFalse(installed.contains("\nhooks = "), "Scalar hooks key should be commented out to avoid TOML duplicate key error")
         XCTAssertTrue(installed.contains("# hooks ="), "Legacy scalar hooks should be preserved as comments")
 
+        let commandLine = installed.components(separatedBy: "\n").first { $0.hasPrefix("command = ") }
+        let commandLiteral = try XCTUnwrap(commandLine.map { String($0.dropFirst("command = ".count)) })
+        XCTAssertEqual(
+            try tomlBasicStringValue(commandLiteral),
+            "\(NSHomeDirectory())/.codeisland/codeisland-bridge --source kimi",
+            "The emitted TOML command must decode to the unescaped shell command"
+        )
+
         // Uninstall and verify legacy hooks are restored
         ConfigInstaller.uninstallHooks(cli: cli, fm: fm)
         let uninstalledData = try XCTUnwrap(fm.contents(atPath: configPath))
@@ -636,6 +692,27 @@ final class ConfigInstallerTests: XCTestCase {
 
         XCTAssertTrue(uninstalled.contains("hooks = [\"UserPromptSubmit\"]"), "Legacy scalar hooks should be restored after uninstall")
         XCTAssertFalse(uninstalled.contains("codeisland-bridge"), "CodeIsland hooks should be removed after uninstall")
+    }
+
+    /// A spaced $HOME makes the shell quote the bridge path; those shell quotes
+    /// and any backslashes in the path must then be escaped for TOML (#521).
+    func testKimiHookCommandLiteralEscapesSpacedBackslashPath() throws {
+        let bridge = "/Users/My Home\\dev/.codeisland/codeisland-bridge"
+        let literal = ConfigInstaller.kimiHookCommandLiteral(bridgeCommand: bridge, source: "kimi")
+
+        XCTAssertEqual(
+            literal,
+            "\"\\\"/Users/My Home\\\\dev/.codeisland/codeisland-bridge\\\" --source kimi\""
+        )
+        XCTAssertEqual(try tomlBasicStringValue(literal), "\"\(bridge)\" --source kimi")
+    }
+
+    func testKimiHookCommandLiteralLeavesPlainPathUnquoted() throws {
+        let bridge = "/Users/me/.codeisland/codeisland-bridge"
+        let literal = ConfigInstaller.kimiHookCommandLiteral(bridgeCommand: bridge, source: "kimi")
+
+        XCTAssertEqual(literal, "\"\(bridge) --source kimi\"")
+        XCTAssertEqual(try tomlBasicStringValue(literal), "\(bridge) --source kimi")
     }
 
     /// Migrated users may keep hooks under ~/.kimi while ~/.kimi-code/config.toml
