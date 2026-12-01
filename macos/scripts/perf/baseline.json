@@ -1,12 +1,12 @@
 {
   "environment": {
-    "commit": "fa1f293-dirty",
-    "date": "2026-11-13T22:59:04+08:00",
-    "macModel": "Mac17,5",
-    "macOS": "27.2",
+    "commit": "ee500213-dirty",
+    "date": "2026-12-01T15:48:20+07:00",
+    "macModel": "Mac16,12",
+    "macOS": "27.0.1",
     "players": [
-      "com.apple.Safari",
-      "com.brave.Browser"
+      "com.google.Chrome",
+      "com.spotify.client"
     ]
   },
   "scenarios": {
@@ -37,135 +37,41 @@
       "topCodeIsland": []
     },
     "idle": {
-      "busyByImage": [
-        {
-          "image": "libswiftCore.dylib",
-          "pct": 1.0
-        },
-        {
-          "image": "AttributeGraph",
-          "pct": 0.9
-        },
-        {
-          "image": "libsystem_kernel.dylib",
-          "pct": 0.9
-        },
-        {
-          "image": "SwiftUICore",
-          "pct": 0.8
-        },
-        {
-          "image": "libobjc.A.dylib",
-          "pct": 0.5
-        }
-      ],
+      "busyByImage": [],
       "counters": {
-        "appleScriptExec.brave": 19.7,
-        "cleanupTickWork": 19.7,
-        "hostingLayoutPass": 3537.7,
-        "nowPlayingTick": 19.7,
-        "publishCompanion": 19.7,
-        "publishESP32": 19.7
+        "hostingLayoutPass": 0.0
       },
-      "cpu": 7.3,
-      "footprintEndMB": 72.3,
-      "footprintGrowthPct": 3.6,
-      "footprintPeakMB": 73.6,
-      "footprintStartMB": 69.9,
-      "idleWakeupsPerSec": 6.7,
-      "loadAvg1": 4.36,
-      "mainThreadBusyPct": 6.9,
-      "power": 7.8,
-      "rssMB": 40.6,
+      "cpu": 0.05,
+      "footprintEndMB": 28.6,
+      "footprintGrowthPct": -0.3,
+      "footprintPeakMB": 79.0,
+      "footprintStartMB": 28.6,
+      "idleWakeupsPerSec": 0.7,
+      "loadAvg1": 2.08,
+      "mainThreadBusyPct": null,
+      "power": 0.0,
+      "rssMB": 102.3,
       "runs": 3,
-      "topCodeIsland": [
-        {
-          "function": "@objc NotchHostingView.layout()",
-          "pct": 3.5
-        },
-        {
-          "function": "NotchHostingView.layout()",
-          "pct": 3.5
-        },
-        {
-          "function": "thunk for @escaping @callee_guaranteed () -> ()",
-          "pct": 0.2
-        },
-        {
-          "function": "NotchHostingView.applySuperNeedsUpdateConstraints(_:)",
-          "pct": 0.2
-        },
-        {
-          "function": "closure #1 in NotchHostingView.needsUpdateConstraints.setter",
-          "pct": 0.2
-        }
-      ]
+      "topMorrow": []
     },
     "idle-prayer": {
-      "busyByImage": [
-        {
-          "image": "AttributeGraph",
-          "pct": 1.1
-        },
-        {
-          "image": "SwiftUICore",
-          "pct": 0.9
-        },
-        {
-          "image": "libswiftCore.dylib",
-          "pct": 0.8
-        },
-        {
-          "image": "CoreFoundation",
-          "pct": 0.5
-        },
-        {
-          "image": "libsystem_kernel.dylib",
-          "pct": 0.5
-        }
-      ],
+      "busyByImage": [],
       "counters": {
-        "appleScriptExec.brave": 19.7,
-        "cleanupTickWork": 19.7,
-        "hostingLayoutPass": 3529.6,
-        "nowPlayingTick": 19.7,
-        "prayerTick": 59.9,
-        "publishCompanion": 19.7,
-        "publishESP32": 19.7
+        "hostingLayoutPass": 0.9,
+        "prayerTick": 0.9
       },
-      "cpu": 6.45,
-      "footprintEndMB": 73.6,
-      "footprintGrowthPct": 3.1,
-      "footprintPeakMB": 74.6,
-      "footprintStartMB": 73.9,
-      "idleWakeupsPerSec": 5.3,
-      "loadAvg1": 3.82,
-      "mainThreadBusyPct": 7.1,
-      "power": 6.6,
-      "rssMB": 30.7,
+      "cpu": 0.18,
+      "footprintEndMB": 28.7,
+      "footprintGrowthPct": 0.3,
+      "footprintPeakMB": 79.0,
+      "footprintStartMB": 28.6,
+      "idleWakeupsPerSec": 0.6,
+      "loadAvg1": 1.74,
+      "mainThreadBusyPct": null,
+      "power": 0.2,
+      "rssMB": 88.7,
       "runs": 3,
-      "topCodeIsland": [
-        {
-          "function": "@objc NotchHostingView.layout()",
-          "pct": 3.2
-        },
-        {
-          "function": "NotchHostingView.layout()",
-          "pct": 3.2
-        },
-        {
-          "function": "thunk for @escaping @callee_guaranteed () -> ()",
-          "pct": 0.3
-        },
-        {
-          "function": "NotchHostingView.applySuperNeedsUpdateConstraints(_:)",
-          "pct": 0.3
-        },
-        {
-          "function": "closure #1 in NotchHostingView.needsUpdateConstraints.setter",
-          "pct": 0.3
-        }
-      ]
+      "topMorrow": []
     },
     "multi": {
       "busyByImage": [
@@ -233,69 +139,25 @@
       ]
     },
     "music": {
-      "busyByImage": [
-        {
-          "image": "SwiftUICore",
-          "pct": 2.6
-        },
-        {
-          "image": "AttributeGraph",
-          "pct": 2.3
-        },
-        {
-          "image": "libswiftCore.dylib",
-          "pct": 2.1
-        },
-        {
-          "image": "CoreFoundation",
-          "pct": 0.8
-        },
-        {
-          "image": "libsystem_malloc.dylib",
-          "pct": 0.6
-        }
-      ],
+      "busyByImage": [],
       "counters": {
-        "appleScriptExec.brave": 0.0,
-        "cleanupTickWork": 19.7,
-        "hostingLayoutPass": 3549.3,
-        "nowPlayingTick": 237.4,
-        "publishCompanion": 19.7,
-        "publishESP32": 19.7
+        "appleScriptExec.chrome": 0.0,
+        "appleScriptExec.spotify": 0.0,
+        "hostingLayoutPass": 3575.6,
+        "nowPlayingTick": 11.1
       },
-      "cpu": 13.76,
-      "footprintEndMB": 70.5,
-      "footprintGrowthPct": -0.4,
-      "footprintPeakMB": 74.1,
-      "footprintStartMB": 73.3,
-      "idleWakeupsPerSec": 7.6,
-      "loadAvg1": 4.52,
-      "mainThreadBusyPct": 12.2,
-      "power": 14.1,
-      "rssMB": 36.6,
+      "cpu": 6.95,
+      "footprintEndMB": 114.4,
+      "footprintGrowthPct": -1.7,
+      "footprintPeakMB": 232.4,
+      "footprintStartMB": 116.3,
+      "idleWakeupsPerSec": 16.6,
+      "loadAvg1": 2.98,
+      "mainThreadBusyPct": 9.1,
+      "power": 7.7,
+      "rssMB": 171.6,
       "runs": 3,
-      "topCodeIsland": [
-        {
-          "function": "@objc NotchHostingView.layout()",
-          "pct": 7.4
-        },
-        {
-          "function": "NotchHostingView.layout()",
-          "pct": 7.4
-        },
-        {
-          "function": "NotchPanelView.body.getter",
-          "pct": 0.3
-        },
-        {
-          "function": "closure #1 in NotchPanelView.body.getter",
-          "pct": 0.3
-        },
-        {
-          "function": "thunk for @escaping @callee_guaranteed () -> ()",
-          "pct": 0.2
-        }
-      ]
+      "topMorrow": []
     },
     "stress": {
       "busyByImage": [
@@ -430,65 +292,61 @@
     "working": {
       "busyByImage": [
         {
-          "image": "SwiftUICore",
-          "pct": 1.1
+          "image": "libswiftCore.dylib",
+          "pct": 0.7
         },
         {
-          "image": "libsystem_kernel.dylib",
-          "pct": 1.0
+          "image": "SwiftUICore",
+          "pct": 0.7
         },
         {
           "image": "IOKit",
-          "pct": 0.9
-        },
-        {
-          "image": "libswiftCore.dylib",
-          "pct": 0.8
-        },
-        {
-          "image": "AttributeGraph",
           "pct": 0.6
+        },
+        {
+          "image": "AppKit",
+          "pct": 0.5
+        },
+        {
+          "image": "RenderBox",
+          "pct": 0.4
         }
       ],
       "counters": {
-        "appleScriptExec.brave": 19.7,
         "cleanupTickWork": 19.7,
-        "hostingLayoutPass": 3536.4,
-        "nowPlayingTick": 19.7,
-        "publishCompanion": 19.7,
-        "publishESP32": 19.7
+        "hostingLayoutPass": 3574.3
       },
-      "cpu": 8.49,
-      "footprintEndMB": 70.3,
-      "footprintGrowthPct": -5.0,
-      "footprintPeakMB": 75.0,
-      "footprintStartMB": 74.0,
-      "idleWakeupsPerSec": 8.3,
-      "loadAvg1": 3.88,
-      "mainThreadBusyPct": 9.4,
-      "power": 9.0,
-      "rssMB": 35.6,
+      "cpu": 7.84,
+      "footprintEndMB": 96.0,
+      "footprintGrowthPct": 0.6,
+      "footprintPeakMB": 222.8,
+      "footprintStartMB": 149.7,
+      "idleWakeupsPerSec": 17.6,
+      "loadAvg1": 2.58,
+      "mainThreadBusyPct": 8.0,
+      "power": 8.8,
+      "rssMB": 143.5,
       "runs": 3,
-      "topCodeIsland": [
+      "topMorrow": [
+        {
+          "function": "Morrow_main",
+          "pct": 100.0
+        },
         {
           "function": "@objc NotchHostingView.layout()",
-          "pct": 3.5
+          "pct": 1.9
         },
         {
           "function": "NotchHostingView.layout()",
-          "pct": 3.5
+          "pct": 1.9
         },
         {
-          "function": "partial apply for specialized thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A)",
-          "pct": 0.3
+          "function": "closure #1 in ClawdView.workCanvas(t:)",
+          "pct": 0.1
         },
         {
-          "function": "specialized thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A)",
-          "pct": 0.3
-        },
-        {
-          "function": "partial apply for closure #1 in closure #1 in AppState.startCleanupTimer()",
-          "pct": 0.3
+          "function": "thunk for @escaping @callee_guaranteed () -> ()",
+          "pct": 0.1
         }
       ]
     },
