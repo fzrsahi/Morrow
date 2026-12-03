@@ -1,0 +1,566 @@
+#!/usr/bin/env swift
+import AppKit
+import CoreGraphics
+import Foundation
+
+guard CommandLine.arguments.count >= 3 else {
+    fputs("Usage: generate-dmg-assets.swift <version> <output-dir>\n", stderr)
+    exit(1)
+}
+
+let version = CommandLine.arguments[1]
+let outDir = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+let fm = FileManager.default
+try fm.createDirectory(at: outDir, withIntermediateDirectories: true)
+
+// MARK: - Color & Drawing Helpers
+
+private func cg(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1.0) -> CGColor {
+    NSColor(srgbRed: r / 255.0, green: g / 255.0, blue: b / 255.0, alpha: a).cgColor
+}
+
+private func ns(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1.0) -> NSColor {
+    NSColor(srgbRed: r / 255.0, green: g / 255.0, blue: b / 255.0, alpha: a)
+}
+
+private func fillLinearGradient(
+    _ ctx: CGContext,
+    path: CGPath,
+    stops: [(CGFloat, CGColor)],
+    start: CGPoint,
+    end: CGPoint
+) {
+    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    let colors = stops.map(\.1) as CFArray
+    let locs = stops.map(\.0)
+    guard let grad = CGGradient(colorsSpace: cs, colors: colors, locations: locs) else { return }
+    ctx.saveGState()
+    ctx.addPath(path)
+    ctx.clip()
+    ctx.drawLinearGradient(
+        grad,
+        start: start,
+        end: end,
+        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
+    )
+    ctx.restoreGState()
+}
+
+private func renderPNG(
+    to url: URL,
+    width: CGFloat,
+    height: CGFloat,
+    scale: CGFloat,
+    draw: (CGContext, CGSize) -> Void
+) throws {
+    let pxW = Int(width * scale)
+    let pxH = Int(height * scale)
+    guard let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: pxW,
+        pixelsHigh: pxH,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
+    ) else {
+        fatalError("Failed to allocate NSBitmapImageRep for \(url.path)")
+    }
+    rep.size = NSSize(width: width, height: height)
+
+    guard let baseCtx = NSGraphicsContext(bitmapImageRep: rep) else {
+        fatalError("Failed to create NSGraphicsContext for \(url.path)")
+    }
+    let ctx = baseCtx.cgContext
+    ctx.translateBy(x: 0, y: height)
+    ctx.scaleBy(x: 1, y: -1)
+    let flippedCtx = NSGraphicsContext(cgContext: ctx, flipped: true)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = flippedCtx
+    ctx.setAllowsAntialiasing(true)
+    ctx.setShouldAntialias(true)
+    ctx.interpolationQuality = .high
+
+    draw(ctx, CGSize(width: width, height: height))
+
+    NSGraphicsContext.restoreGraphicsState()
+
+    guard let data = rep.representation(using: .png, properties: [:]) else {
+        fatalError("Failed to encode PNG for \(url.path)")
+    }
+    try data.write(to: url)
+}
+
+private func drawText(
+    _ text: String,
+    at point: CGPoint,
+    font: NSFont,
+    color: NSColor,
+    alignment: NSTextAlignment = .left,
+    maxWidth: CGFloat = 600
+) {
+    let para = NSMutableParagraphStyle()
+    para.alignment = alignment
+    let attrs: [NSAttributedString.Key: Any] = [
+        .font: font,
+        .foregroundColor: color,
+        .paragraphStyle: para
+    ]
+    let attr = NSAttributedString(string: text, attributes: attrs)
+    let measured = attr.boundingRect(
+        with: NSSize(width: maxWidth, height: 120),
+        options: [.usesLineFragmentOrigin, .usesFontLeading]
+    )
+    let drawX: CGFloat
+    switch alignment {
+    case .center:
+        drawX = point.x - maxWidth / 2.0
+    case .right:
+        drawX = point.x - maxWidth
+    default:
+        drawX = point.x
+    }
+    attr.draw(in: NSRect(x: drawX, y: point.y, width: maxWidth, height: ceil(measured.height) + 4))
+}
+
+// MARK: - Option C Background (660 x 420 pt)
+
+private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: String) {
+    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+
+    // Lower graphite-titanium stage
+    let stagePath = CGPath(rect: bounds, transform: nil)
+    fillLinearGradient(
+        ctx,
+        path: stagePath,
+        stops: [(0, cg(28, 34, 48)), (1, cg(18, 23, 35))],
+        start: CGPoint(x: bounds.midX, y: 54),
+        end: CGPoint(x: bounds.midX, y: bounds.height)
+    )
+
+    // Subtle studio illumination under the notch
+    if let glow = CGGradient(
+        colorsSpace: cs,
+        colors: [cg(125, 211, 252, 0.10), cg(28, 34, 48, 0)] as CFArray,
+        locations: [0, 1]
+    ) {
+        ctx.drawRadialGradient(
+            glow,
+            startCenter: CGPoint(x: bounds.midX, y: 80),
+            startRadius: 0,
+            endCenter: CGPoint(x: bounds.midX, y: 80),
+            endRadius: 230,
+            options: []
+        )
+    }
+
+    // Top matte-black MacBook bezel + seamless dipping notch
+    let verFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+    let verWidth = ceil((version as NSString).size(withAttributes: [.font: verFont]).width)
+    let canopyH: CGFloat = 54
+    let notchW: CGFloat = max(212, ceil(148 + verWidth))
+    let notchDip: CGFloat = 86
+    let notchLeft = bounds.midX - notchW / 2
+    let notchRight = bounds.midX + notchW / 2
+    let fillet: CGFloat = 12
+    let cornerR: CGFloat = 16
+
+    let bezel = CGMutablePath()
+    bezel.move(to: CGPoint(x: 0, y: 0))
+    bezel.addLine(to: CGPoint(x: bounds.width, y: 0))
+    bezel.addLine(to: CGPoint(x: bounds.width, y: canopyH))
+    bezel.addLine(to: CGPoint(x: notchRight + fillet, y: canopyH))
+    bezel.addQuadCurve(to: CGPoint(x: notchRight, y: canopyH + fillet), control: CGPoint(x: notchRight, y: canopyH))
+    bezel.addLine(to: CGPoint(x: notchRight, y: notchDip - cornerR))
+    bezel.addArc(
+        tangent1End: CGPoint(x: notchRight, y: notchDip),
+        tangent2End: CGPoint(x: notchRight - cornerR, y: notchDip),
+        radius: cornerR
+    )
+    bezel.addLine(to: CGPoint(x: notchLeft + cornerR, y: notchDip))
+    bezel.addArc(
+        tangent1End: CGPoint(x: notchLeft, y: notchDip),
+        tangent2End: CGPoint(x: notchLeft, y: notchDip - cornerR),
+        radius: cornerR
+    )
+    bezel.addLine(to: CGPoint(x: notchLeft, y: canopyH + fillet))
+    bezel.addQuadCurve(to: CGPoint(x: notchLeft - fillet, y: canopyH), control: CGPoint(x: notchLeft, y: canopyH))
+    bezel.addLine(to: CGPoint(x: 0, y: canopyH))
+    bezel.closeSubpath()
+
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 12, color: cg(0, 0, 0, 0.45))
+    ctx.addPath(bezel)
+    ctx.setFillColor(cg(6, 8, 14))
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    // Hairline bezel rim
+    let seam = CGMutablePath()
+    seam.move(to: CGPoint(x: 0, y: canopyH))
+    seam.addLine(to: CGPoint(x: notchLeft - fillet, y: canopyH))
+    seam.addQuadCurve(to: CGPoint(x: notchLeft, y: canopyH + fillet), control: CGPoint(x: notchLeft, y: canopyH))
+    seam.addLine(to: CGPoint(x: notchLeft, y: notchDip - cornerR))
+    seam.addArc(
+        tangent1End: CGPoint(x: notchLeft, y: notchDip),
+        tangent2End: CGPoint(x: notchLeft + cornerR, y: notchDip),
+        radius: cornerR
+    )
+    seam.addLine(to: CGPoint(x: notchRight - cornerR, y: notchDip))
+    seam.addArc(
+        tangent1End: CGPoint(x: notchRight, y: notchDip),
+        tangent2End: CGPoint(x: notchRight, y: notchDip - cornerR),
+        radius: cornerR
+    )
+    seam.addLine(to: CGPoint(x: notchRight, y: canopyH + fillet))
+    seam.addQuadCurve(to: CGPoint(x: notchRight + fillet, y: canopyH), control: CGPoint(x: notchRight, y: canopyH))
+    seam.addLine(to: CGPoint(x: bounds.width, y: canopyH))
+    ctx.addPath(seam)
+    ctx.setStrokeColor(cg(255, 255, 255, 0.11))
+    ctx.setLineWidth(1.0)
+    ctx.strokePath()
+
+    // Notch content: glowing cyan dot + "Morrow" + version
+    let notchMidY: CGFloat = 65
+    ctx.setFillColor(cg(125, 211, 252, 0.30))
+    ctx.fillEllipse(in: CGRect(x: notchLeft + 24, y: notchMidY - 6, width: 12, height: 12))
+    ctx.setFillColor(cg(165, 236, 255))
+    ctx.fillEllipse(in: CGRect(x: notchLeft + 27, y: notchMidY - 3, width: 6, height: 6))
+
+    drawText(
+        "Morrow",
+        at: CGPoint(x: notchLeft + 44, y: notchMidY - 9),
+        font: .systemFont(ofSize: 14, weight: .semibold),
+        color: ns(248, 250, 252)
+    )
+    drawText(
+        version,
+        at: CGPoint(x: notchRight - 24, y: notchMidY - 7.5),
+        font: verFont,
+        color: ns(125, 211, 252, 0.88),
+        alignment: .right,
+        maxWidth: notchW - 80
+    )
+
+    // Precision hardware registration corner brackets around Applications (centered at 474, 212)
+    let rightCenter = CGPoint(x: 474, y: 212)
+    let dz = CGRect(x: rightCenter.x - 66, y: rightCenter.y - 66, width: 132, height: 132)
+    let well = CGPath(roundedRect: dz, cornerWidth: 28, cornerHeight: 28, transform: nil)
+    ctx.addPath(well)
+    ctx.setFillColor(cg(255, 255, 255, 0.04))
+    ctx.fillPath()
+    ctx.addPath(well)
+    ctx.setStrokeColor(cg(255, 255, 255, 0.08))
+    ctx.setLineWidth(1.0)
+    ctx.strokePath()
+
+    let bRect = dz.insetBy(dx: -5, dy: -5)
+    let leg: CGFloat = 14
+    let r: CGFloat = 8
+    let brackets = CGMutablePath()
+    brackets.move(to: CGPoint(x: bRect.minX, y: bRect.minY + leg))
+    brackets.addLine(to: CGPoint(x: bRect.minX, y: bRect.minY + r))
+    brackets.addQuadCurve(to: CGPoint(x: bRect.minX + r, y: bRect.minY), control: CGPoint(x: bRect.minX, y: bRect.minY))
+    brackets.addLine(to: CGPoint(x: bRect.minX + leg, y: bRect.minY))
+
+    brackets.move(to: CGPoint(x: bRect.maxX - leg, y: bRect.minY))
+    brackets.addLine(to: CGPoint(x: bRect.maxX - r, y: bRect.minY))
+    brackets.addQuadCurve(to: CGPoint(x: bRect.maxX, y: bRect.minY + r), control: CGPoint(x: bRect.maxX, y: bRect.minY))
+    brackets.addLine(to: CGPoint(x: bRect.maxX, y: bRect.minY + leg))
+
+    brackets.move(to: CGPoint(x: bRect.maxX, y: bRect.maxY - leg))
+    brackets.addLine(to: CGPoint(x: bRect.maxX, y: bRect.maxY - r))
+    brackets.addQuadCurve(to: CGPoint(x: bRect.maxX - r, y: bRect.maxY), control: CGPoint(x: bRect.maxX, y: bRect.maxY))
+    brackets.addLine(to: CGPoint(x: bRect.maxX - leg, y: bRect.maxY))
+
+    brackets.move(to: CGPoint(x: bRect.minX + leg, y: bRect.maxY))
+    brackets.addLine(to: CGPoint(x: bRect.minX + r, y: bRect.maxY))
+    brackets.addQuadCurve(to: CGPoint(x: bRect.minX, y: bRect.maxY - r), control: CGPoint(x: bRect.minX, y: bRect.maxY))
+    brackets.addLine(to: CGPoint(x: bRect.minX, y: bRect.maxY - leg))
+
+    ctx.setLineCap(.round)
+    ctx.addPath(brackets)
+    ctx.setStrokeColor(cg(125, 211, 252, 0.55))
+    ctx.setLineWidth(1.6)
+    ctx.strokePath()
+
+    // Stepped motion guide from Morrow (x=186) to Applications (x=474)
+    let guideY: CGFloat = 212
+    let fromX: CGFloat = 266
+    let toX: CGFloat = 392
+    let dotXs: [CGFloat] = [fromX + 8, fromX + 22, fromX + 36]
+    let dotAlphas: [CGFloat] = [0.22, 0.45, 0.72]
+    for (dx, alpha) in zip(dotXs, dotAlphas) {
+        ctx.setFillColor(cg(165, 236, 255, alpha))
+        ctx.fillEllipse(in: CGRect(x: dx - 2.2, y: guideY - 2.2, width: 4.4, height: 4.4))
+    }
+    let linePath = CGPath(
+        rect: CGRect(x: fromX + 48, y: guideY - 1, width: (toX - 10) - (fromX + 48), height: 2),
+        transform: nil
+    )
+    fillLinearGradient(
+        ctx,
+        path: linePath,
+        stops: [(0, cg(148, 163, 184, 0.25)), (1, cg(165, 236, 255, 0.90))],
+        start: CGPoint(x: fromX + 48, y: guideY),
+        end: CGPoint(x: toX - 8, y: guideY)
+    )
+
+    let chev = CGMutablePath()
+    chev.move(to: CGPoint(x: toX - 16, y: guideY - 8))
+    chev.addLine(to: CGPoint(x: toX - 6, y: guideY))
+    chev.addLine(to: CGPoint(x: toX - 16, y: guideY + 8))
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.addPath(chev)
+    ctx.setStrokeColor(cg(165, 236, 255))
+    ctx.setLineWidth(2.2)
+    ctx.strokePath()
+
+    // Bottom two-line installer instruction
+    drawText(
+        "Drag Morrow into Applications",
+        at: CGPoint(x: bounds.midX, y: 354),
+        font: .systemFont(ofSize: 13.5, weight: .semibold),
+        color: ns(226, 232, 240),
+        alignment: .center,
+        maxWidth: 460
+    )
+    drawText(
+        "Launch Morrow from Applications or Spotlight after copying",
+        at: CGPoint(x: bounds.midX, y: 376),
+        font: .systemFont(ofSize: 11.5, weight: .regular),
+        color: ns(138, 152, 174),
+        alignment: .center,
+        maxWidth: 500
+    )
+}
+
+// MARK: - Modern Tomo App Icon Fallback & DMG Volume Icon
+
+private func drawModernTomoIcon(in rect: CGRect, ctx: CGContext) {
+    let s = min(rect.width, rect.height) / 256.0
+    ctx.saveGState()
+    ctx.translateBy(x: rect.minX, y: rect.minY)
+    ctx.scaleBy(x: s, y: s)
+
+    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    let sq = CGPath(roundedRect: CGRect(x: 25, y: 25, width: 206, height: 206), cornerWidth: 46.25, cornerHeight: 46.25, transform: nil)
+    fillLinearGradient(ctx, path: sq, stops: [(0, cg(13, 17, 30)), (1, cg(26, 34, 58))], start: CGPoint(x: 128, y: 25), end: CGPoint(x: 128, y: 231))
+
+    ctx.saveGState()
+    ctx.addPath(sq)
+    ctx.clip()
+
+    if let haloGrad = CGGradient(
+        colorsSpace: cs,
+        colors: [cg(125, 211, 252, 0.26), cg(108, 123, 255, 0.12), cg(13, 17, 30, 0)] as CFArray,
+        locations: [0, 0.55, 1]
+    ) {
+        ctx.drawRadialGradient(haloGrad, startCenter: CGPoint(x: 128, y: 128), startRadius: 0, endCenter: CGPoint(x: 128, y: 128), endRadius: 96, options: [])
+    }
+
+    ctx.setFillColor(cg(108, 123, 255))
+    for nubX in [47.5, 198.0] as [CGFloat] {
+        ctx.addPath(CGPath(roundedRect: CGRect(x: nubX, y: 111.5, width: 10.5, height: 28), cornerWidth: 5.25, cornerHeight: 5.25, transform: nil))
+        ctx.fillPath()
+    }
+
+    let shell = CGPath(roundedRect: CGRect(x: 54.5, y: 61, width: 147, height: 134), cornerWidth: 37, cornerHeight: 37, transform: nil)
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -5), blur: 10, color: cg(3, 5, 12, 0.72))
+    ctx.addPath(shell)
+    ctx.setFillColor(cg(241, 245, 249))
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    fillLinearGradient(
+        ctx,
+        path: shell,
+        stops: [(0, cg(241, 245, 249)), (0.65, cg(203, 213, 225)), (1, cg(148, 163, 248))],
+        start: CGPoint(x: 128, y: 61),
+        end: CGPoint(x: 128, y: 195)
+    )
+
+    ctx.setFillColor(cg(255, 226, 154, 0.30))
+    ctx.fillEllipse(in: CGRect(x: 128 - 6.5, y: 74.5 - 6.5, width: 13, height: 13))
+    ctx.setFillColor(cg(255, 226, 154))
+    ctx.fillEllipse(in: CGRect(x: 128 - 4.0, y: 74.5 - 4.0, width: 8, height: 8))
+
+    let screen = CGPath(roundedRect: CGRect(x: 70.5, y: 85.5, width: 115, height: 79), cornerWidth: 24, cornerHeight: 24, transform: nil)
+    fillLinearGradient(ctx, path: screen, stops: [(0, cg(8, 11, 20)), (1, cg(18, 24, 44))], start: CGPoint(x: 128, y: 85.5), end: CGPoint(x: 128, y: 164.5))
+    ctx.addPath(screen)
+    ctx.setStrokeColor(cg(125, 211, 252, 0.42))
+    ctx.setLineWidth(1.0)
+    ctx.strokePath()
+
+    let face = CGMutablePath()
+    face.move(to: CGPoint(x: 93.5, y: 121.5))
+    face.addQuadCurve(to: CGPoint(x: 111.0, y: 121.5), control: CGPoint(x: 102.25, y: 108.0))
+    face.move(to: CGPoint(x: 145.0, y: 121.5))
+    face.addQuadCurve(to: CGPoint(x: 162.5, y: 121.5), control: CGPoint(x: 153.75, y: 108.0))
+    face.move(to: CGPoint(x: 113.5, y: 138.0))
+    face.addQuadCurve(to: CGPoint(x: 142.5, y: 138.0), control: CGPoint(x: 128.0, y: 151.0))
+
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.addPath(face)
+    ctx.setStrokeColor(cg(125, 211, 252, 0.28))
+    ctx.setLineWidth(8.5)
+    ctx.strokePath()
+
+    ctx.addPath(face)
+    ctx.setStrokeColor(cg(165, 236, 255))
+    ctx.setLineWidth(5.2)
+    ctx.strokePath()
+
+    ctx.setFillColor(cg(108, 123, 255, 0.55))
+    for cx in [117.0, 128.0, 139.0] as [CGFloat] {
+        ctx.fillEllipse(in: CGRect(x: cx - 2.5, y: 178 - 2.5, width: 5, height: 5))
+    }
+
+    ctx.restoreGState()
+
+    let rim = CGPath(roundedRect: CGRect(x: 25.5, y: 25.5, width: 205, height: 205), cornerWidth: 45.75, cornerHeight: 45.75, transform: nil)
+    ctx.addPath(rim)
+    ctx.setLineWidth(1.0)
+    ctx.replacePathWithStrokedPath()
+    if let stroked = ctx.path {
+        fillLinearGradient(
+            ctx,
+            path: stroked,
+            stops: [(0, cg(255, 255, 255, 0.24)), (0.4, cg(125, 211, 252, 0.10)), (1, cg(255, 255, 255, 0.04))],
+            start: CGPoint(x: 128, y: 25),
+            end: CGPoint(x: 128, y: 231)
+        )
+    }
+    ctx.restoreGState()
+}
+
+private func drawModernVolumeIcon(in rect: CGRect, ctx: CGContext) {
+    let s = min(rect.width, rect.height) / 256.0
+    ctx.saveGState()
+    ctx.translateBy(x: rect.minX, y: rect.minY)
+    ctx.scaleBy(x: s, y: s)
+
+    let body = CGPath(roundedRect: CGRect(x: 34, y: 40, width: 188, height: 176), cornerWidth: 34, cornerHeight: 34, transform: nil)
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -5), blur: 12, color: cg(0, 0, 0, 0.38))
+    ctx.addPath(body)
+    ctx.setFillColor(cg(215, 222, 232))
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    fillLinearGradient(
+        ctx,
+        path: body,
+        stops: [(0, cg(242, 245, 250)), (0.68, cg(205, 214, 228)), (1, cg(166, 178, 198))],
+        start: CGPoint(x: 128, y: 40),
+        end: CGPoint(x: 128, y: 216)
+    )
+
+    let lip = CGPath(roundedRect: CGRect(x: 34, y: 174, width: 188, height: 42), cornerWidth: 18, cornerHeight: 18, transform: nil)
+    fillLinearGradient(
+        ctx,
+        path: lip,
+        stops: [(0, cg(148, 160, 180)), (1, cg(112, 124, 145))],
+        start: CGPoint(x: 128, y: 174),
+        end: CGPoint(x: 128, y: 216)
+    )
+    let slot = CGPath(roundedRect: CGRect(x: 64, y: 191, width: 128, height: 8), cornerWidth: 4, cornerHeight: 4, transform: nil)
+    ctx.addPath(slot)
+    ctx.setFillColor(cg(38, 46, 64))
+    ctx.fillPath()
+    ctx.fillEllipse(in: CGRect(x: 182, y: 192.5, width: 5, height: 5))
+
+    let visor = CGPath(roundedRect: CGRect(x: 70, y: 74, width: 116, height: 74), cornerWidth: 24, cornerHeight: 24, transform: nil)
+    ctx.saveGState()
+    ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 6, color: cg(15, 23, 42, 0.25))
+    ctx.addPath(visor)
+    ctx.setFillColor(cg(10, 14, 24))
+    ctx.fillPath()
+    ctx.restoreGState()
+
+    fillLinearGradient(ctx, path: visor, stops: [(0, cg(10, 14, 24)), (1, cg(22, 30, 52))], start: CGPoint(x: 128, y: 74), end: CGPoint(x: 128, y: 148))
+    ctx.addPath(visor)
+    ctx.setStrokeColor(cg(125, 211, 252, 0.45))
+    ctx.setLineWidth(1.4)
+    ctx.strokePath()
+
+    let face = CGMutablePath()
+    face.move(to: CGPoint(x: 93, y: 109))
+    face.addQuadCurve(to: CGPoint(x: 111, y: 109), control: CGPoint(x: 102, y: 95))
+    face.move(to: CGPoint(x: 145, y: 109))
+    face.addQuadCurve(to: CGPoint(x: 163, y: 109), control: CGPoint(x: 154, y: 95))
+    face.move(to: CGPoint(x: 113, y: 124))
+    face.addQuadCurve(to: CGPoint(x: 143, y: 124), control: CGPoint(x: 128, y: 137))
+
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.addPath(face)
+    ctx.setStrokeColor(cg(125, 211, 252, 0.30))
+    ctx.setLineWidth(9.0)
+    ctx.strokePath()
+    ctx.addPath(face)
+    ctx.setStrokeColor(cg(165, 236, 255))
+    ctx.setLineWidth(5.2)
+    ctx.strokePath()
+
+    ctx.restoreGState()
+}
+
+private func writeIconset(named name: String, draw: (CGRect, CGContext) -> Void) throws {
+    let iconsetDir = outDir.appendingPathComponent("\(name).iconset", isDirectory: true)
+    try? fm.removeItem(at: iconsetDir)
+    try fm.createDirectory(at: iconsetDir, withIntermediateDirectories: true)
+
+    let specs: [(String, CGFloat)] = [
+        ("icon_16x16.png", 16),
+        ("icon_16x16@2x.png", 32),
+        ("icon_32x32.png", 32),
+        ("icon_32x32@2x.png", 64),
+        ("icon_128x128.png", 128),
+        ("icon_128x128@2x.png", 256),
+        ("icon_256x256.png", 256),
+        ("icon_256x256@2x.png", 512),
+        ("icon_512x512.png", 512),
+        ("icon_512x512@2x.png", 1024)
+    ]
+
+    for (filename, px) in specs {
+        try renderPNG(
+            to: iconsetDir.appendingPathComponent(filename),
+            width: px,
+            height: px,
+            scale: 1.0
+        ) { ctx, size in
+            draw(CGRect(origin: .zero, size: size), ctx)
+        }
+    }
+}
+
+// MARK: - Generate Outputs
+
+try renderPNG(
+    to: outDir.appendingPathComponent("dmg-background-1x.png"),
+    width: 660,
+    height: 420,
+    scale: 1.0
+) { ctx, size in
+    drawOptionCBackground(ctx: ctx, bounds: CGRect(origin: .zero, size: size), version: version)
+}
+
+try renderPNG(
+    to: outDir.appendingPathComponent("dmg-background-2x.png"),
+    width: 660,
+    height: 420,
+    scale: 2.0
+) { ctx, size in
+    drawOptionCBackground(ctx: ctx, bounds: CGRect(origin: .zero, size: size), version: version)
+}
+
+try writeIconset(named: "VolumeIcon", draw: drawModernVolumeIcon)
+try writeIconset(named: "AppIconFallback", draw: drawModernTomoIcon)

@@ -95,7 +95,43 @@ if [[ "$VERSION" =~ (-dev|-beta) ]]; then
     echo "==> Configured Sparkle Beta feed: appcast-dev.xml"
 fi
 
-# Compile app icon and asset catalog (requires Xcode.app, fallback to bundled AppIcon on CLT)
+# Generate Option C DMG background (1x/2x Retina) and Modern Tomo .icns assets
+DMG_ASSETS_DIR="$BUILD_DIR/dmg-assets"
+DMG_BG_TIFF="$DMG_ASSETS_DIR/background.tiff"
+VOL_ICON_ICNS="$DMG_ASSETS_DIR/VolumeIcon.icns"
+APP_ICON_FALLBACK_ICNS="$DMG_ASSETS_DIR/AppIconFallback.icns"
+rm -rf "$DMG_ASSETS_DIR"
+mkdir -p "$DMG_ASSETS_DIR" /tmp/swift-module-cache
+if [ -f "$REPO_ROOT/scripts/generate-dmg-assets.swift" ]; then
+    echo "==> Generating Option C DMG background & Modern Tomo volume icon"
+    swift -module-cache-path /tmp/swift-module-cache \
+        "$REPO_ROOT/scripts/generate-dmg-assets.swift" "$VERSION" "$DMG_ASSETS_DIR"
+    if command -v sips >/dev/null 2>&1 && command -v tiffutil >/dev/null 2>&1; then
+        sips -s dpiWidth 72 -s dpiHeight 72 "$DMG_ASSETS_DIR/dmg-background-1x.png" >/dev/null
+        sips -s dpiWidth 144 -s dpiHeight 144 "$DMG_ASSETS_DIR/dmg-background-2x.png" >/dev/null
+        tiffutil -cathidpicheck \
+            "$DMG_ASSETS_DIR/dmg-background-1x.png" \
+            "$DMG_ASSETS_DIR/dmg-background-2x.png" \
+            -out "$DMG_BG_TIFF"
+    fi
+    if command -v iconutil >/dev/null 2>&1; then
+        iconutil -c icns "$DMG_ASSETS_DIR/VolumeIcon.iconset" -o "$VOL_ICON_ICNS"
+        iconutil -c icns "$DMG_ASSETS_DIR/AppIconFallback.iconset" -o "$APP_ICON_FALLBACK_ICNS"
+    fi
+fi
+
+# Compile app icon and asset catalog (requires Xcode.app, fallback to Modern Tomo on CLT)
+GENERATED_ICON="$BUILD_DIR/generated-icon/AppIcon.icon"
+ICON_INPUT="$REPO_ROOT/AppIcon.icon"
+if [ -f "$REPO_ROOT/scripts/generate-tomo-icon.swift" ]; then
+    mkdir -p /tmp/swift-module-cache
+    if swift -module-cache-path /tmp/swift-module-cache \
+        "$REPO_ROOT/scripts/generate-tomo-icon.swift" "$GENERATED_ICON"; then
+        ICON_INPUT="$GENERATED_ICON"
+        echo "==> Generated Modern Tomo AppIcon.icon"
+    fi
+fi
+
 if xcrun --find actool >/dev/null 2>&1; then
     xcrun actool \
         --output-format human-readable-text \
@@ -107,16 +143,19 @@ if xcrun --find actool >/dev/null 2>&1; then
         --output-partial-info-plist /dev/null \
         --compile "$CONTENTS_DIR/Resources" \
         "$REPO_ROOT/Assets.xcassets" \
-        "$REPO_ROOT/AppIcon.icon"
+        "$ICON_INPUT"
 else
-    echo "==> xcrun actool not found (CLT environment). Using fallback AppIcon.icns."
+    echo "==> xcrun actool not found (CLT environment). Using Modern Tomo fallback AppIcon.icns."
 fi
 
 # Finder still relies on CFBundleIconFile/AppIcon.icns for some copied or
-# unsigned bundles. Keep a checked-in fallback so CI artifacts do not regress to
-# the generic app icon if actool changes its AppIcon.icon output behavior.
+# unsigned bundles. Prefer the freshly generated Modern Tomo fallback so DMG
+# builds never regress to the legacy icon.
 if [ ! -s "$CONTENTS_DIR/Resources/AppIcon.icns" ]; then
-    if [ -s "$REPO_ROOT/Sources/Morrow/Resources/AppIcon.icns" ]; then
+    if [ -s "$APP_ICON_FALLBACK_ICNS" ]; then
+        cp "$APP_ICON_FALLBACK_ICNS" "$CONTENTS_DIR/Resources/AppIcon.icns"
+        echo "==> Copied Modern Tomo fallback AppIcon.icns"
+    elif [ -s "$REPO_ROOT/Sources/Morrow/Resources/AppIcon.icns" ]; then
         cp "$REPO_ROOT/Sources/Morrow/Resources/AppIcon.icns" \
             "$CONTENTS_DIR/Resources/AppIcon.icns"
         echo "==> Copied fallback AppIcon.icns"
@@ -265,28 +304,123 @@ echo "==> Creating DMG"
 # Remove previous DMG if exists
 rm -f "$OUTPUT_DMG"
 
+DMG_VOL_NAME="Morrow ${VERSION}"
+DMG_WIN_W=660
+DMG_WIN_H=448
+DMG_ICON_SIZE=112
+DMG_APP_X=186
+DMG_APP_Y=212
+DMG_APPS_X=474
+DMG_APPS_Y=212
+
 if command -v create-dmg >/dev/null 2>&1; then
-    create-dmg \
-        --volname "Morrow ${VERSION}" \
-        --window-pos 200 120 \
-        --window-size 600 400 \
-        --icon-size 100 \
-        --icon "Morrow.app" 175 190 \
-        --hide-extension "Morrow.app" \
-        --app-drop-link 425 190 \
-        --no-internet-enable \
-        --sandbox-safe \
-        "$OUTPUT_DMG" \
-        "$STAGING_DIR/"
+    CREATE_DMG_ARGS=(
+        --volname "$DMG_VOL_NAME"
+        --window-pos 200 120
+        --window-size "$DMG_WIN_W" "$DMG_WIN_H"
+        --icon-size "$DMG_ICON_SIZE"
+        --icon "Morrow.app" "$DMG_APP_X" "$DMG_APP_Y"
+        --hide-extension "Morrow.app"
+        --app-drop-link "$DMG_APPS_X" "$DMG_APPS_Y"
+        --no-internet-enable
+        --sandbox-safe
+    )
+    [ -s "$VOL_ICON_ICNS" ] && CREATE_DMG_ARGS+=(--volicon "$VOL_ICON_ICNS")
+    [ -s "$DMG_BG_TIFF" ] && CREATE_DMG_ARGS+=(--background "$DMG_BG_TIFF")
+    create-dmg "${CREATE_DMG_ARGS[@]}" "$OUTPUT_DMG" "$STAGING_DIR/"
 else
-    echo "==> create-dmg not found — using hdiutil fallback"
+    echo "==> create-dmg not found — using native hdiutil + Finder styling"
     ln -sfn /Applications "$STAGING_DIR/Applications"
+    if [ -s "$DMG_BG_TIFF" ]; then
+        mkdir -p "$STAGING_DIR/.background"
+        cp "$DMG_BG_TIFF" "$STAGING_DIR/.background/background.tiff"
+    fi
+    if [ -s "$VOL_ICON_ICNS" ]; then
+        cp "$VOL_ICON_ICNS" "$STAGING_DIR/.VolumeIcon.icns"
+    fi
+
+    RW_DMG="$BUILD_DIR/Morrow-rw.dmg"
+    rm -f "$RW_DMG"
     hdiutil create \
-        -volname "Morrow ${VERSION}" \
+        -volname "$DMG_VOL_NAME" \
         -srcfolder "$STAGING_DIR" \
-        -format UDZO \
+        -fs HFS+ \
+        -format UDRW \
         -ov \
-        "$OUTPUT_DMG"
+        "$RW_DMG"
+
+    DMG_DEVICE=""
+    cleanup_dmg_mount() {
+        if [ -n "${DMG_DEVICE:-}" ]; then
+            hdiutil detach "$DMG_DEVICE" -quiet 2>/dev/null || \
+                hdiutil detach "$DMG_DEVICE" -force -quiet 2>/dev/null || true
+        fi
+        rm -f "$RW_DMG"
+    }
+    trap cleanup_dmg_mount EXIT
+
+    ATTACH_INFO=$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG" | \
+        awk -F'\t' '/\/Volumes\// { gsub(/[[:space:]]+$/, "", $1); print $1 "|" $3; exit }')
+    DMG_DEVICE="${ATTACH_INFO%%|*}"
+    MOUNT_DIR="${ATTACH_INFO#*|}"
+
+    if [ -n "$DMG_DEVICE" ] && [ -d "$MOUNT_DIR" ]; then
+        SETFILE_BIN="$(command -v SetFile || xcrun --find SetFile 2>/dev/null || true)"
+        if [ -n "$SETFILE_BIN" ]; then
+            [ -f "$MOUNT_DIR/.VolumeIcon.icns" ] && "$SETFILE_BIN" -a C "$MOUNT_DIR" || true
+            [ -d "$MOUNT_DIR/.background" ] && "$SETFILE_BIN" -a V "$MOUNT_DIR/.background" || true
+            [ -f "$MOUNT_DIR/.VolumeIcon.icns" ] && "$SETFILE_BIN" -a V "$MOUNT_DIR/.VolumeIcon.icns" || true
+        fi
+
+        if [ "${SKIP_DMG_FINDER_STYLE:-0}" != "1" ] && command -v osascript >/dev/null 2>&1; then
+            VOL_BASENAME="$(basename "$MOUNT_DIR")"
+            BG_CLAUSE=""
+            if [ -f "$MOUNT_DIR/.background/background.tiff" ]; then
+                BG_CLAUSE='set background picture of viewOptions to file ".background:background.tiff"'
+            fi
+            if osascript <<EOF
+tell application "Finder"
+    tell disk "$VOL_BASENAME"
+        open
+        set current view of container window to icon view
+        set toolbar visible of container window to false
+        set statusbar visible of container window to false
+        set pathbar visible of container window to false
+        set the bounds of container window to {200, 120, $((200 + DMG_WIN_W)), $((120 + DMG_WIN_H))}
+        set viewOptions to the icon view options of container window
+        set arrangement of viewOptions to not arranged
+        set icon size of viewOptions to $DMG_ICON_SIZE
+        set text size of viewOptions to 13
+        $BG_CLAUSE
+        set position of item "Morrow.app" of container window to {$DMG_APP_X, $DMG_APP_Y}
+        set position of item "Applications" of container window to {$DMG_APPS_X, $DMG_APPS_Y}
+        try
+            set extension hidden of item "Morrow.app" to true
+        end try
+        close
+        open
+        update without registering applications
+        delay 2
+        close
+    end tell
+end tell
+EOF
+            then
+                echo "==> Styled Finder DMG layout (${DMG_WIN_W}x${DMG_WIN_H})"
+            else
+                echo "==> WARNING: Finder AppleScript styling skipped (headless or permission denied)"
+            fi
+        fi
+
+        sync
+        sleep 1
+        hdiutil detach "$DMG_DEVICE" -quiet || { sleep 2; hdiutil detach "$DMG_DEVICE" -force; }
+        DMG_DEVICE=""
+    fi
+
+    hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$OUTPUT_DMG"
+    rm -f "$RW_DMG"
+    trap - EXIT
 fi
 
 # Codesign the DMG container itself. Without this `spctl --assess` reports
