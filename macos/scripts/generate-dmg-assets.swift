@@ -126,47 +126,69 @@ private func drawText(
     attr.draw(in: NSRect(x: drawX, y: point.y, width: maxWidth, height: ceil(measured.height) + 4))
 }
 
-// MARK: - Option C Background (660 x 420 pt)
+// MARK: - Option C Background (660 x 420 pt) + Invisible Modern -> Pixel Threshold
 
 private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: String) {
     let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    let thresholdX: CGFloat = bounds.midX // 330pt: invisible Modern -> Pixel boundary
 
-    // Lower graphite-titanium stage
+    // Lower silver-porcelain stage (seamless across left & right, natural high contrast for Finder's black labels)
     let stagePath = CGPath(rect: bounds, transform: nil)
     fillLinearGradient(
         ctx,
         path: stagePath,
-        stops: [(0, cg(28, 34, 48)), (1, cg(18, 23, 35))],
-        start: CGPoint(x: bounds.midX, y: 54),
+        stops: [(0, cg(243, 246, 250)), (1, cg(228, 234, 243))],
+        start: CGPoint(x: bounds.midX, y: 12),
         end: CGPoint(x: bounds.midX, y: bounds.height)
     )
 
-    // Subtle studio illumination under the notch
+    // Subtle cool-white sheen under the notch
     if let glow = CGGradient(
         colorsSpace: cs,
-        colors: [cg(125, 211, 252, 0.10), cg(28, 34, 48, 0)] as CFArray,
+        colors: [cg(255, 255, 255, 0.55), cg(243, 246, 250, 0)] as CFArray,
         locations: [0, 1]
     ) {
         ctx.drawRadialGradient(
             glow,
-            startCenter: CGPoint(x: bounds.midX, y: 80),
+            startCenter: CGPoint(x: bounds.midX, y: 46),
             startRadius: 0,
-            endCenter: CGPoint(x: bounds.midX, y: 80),
-            endRadius: 230,
+            endCenter: CGPoint(x: bounds.midX, y: 46),
+            endRadius: 240,
             options: []
         )
     }
 
-    // Top matte-black MacBook bezel + seamless dipping notch
+    // Invisible threshold -> Right half (x >= 330) subtly reveals 8-bit pixel dot-matrix
+    ctx.saveGState()
+    ctx.setShouldAntialias(false)
+    let step: CGFloat = 8
+    var py: CGFloat = 56
+    while py < bounds.height - 68 {
+        var px: CGFloat = thresholdX - 8
+        while px < bounds.width - 16 {
+            let t = max(0.0, min(1.0, (px - (thresholdX - 8)) / 36.0))
+            let idx = Int(px / step) + Int(py / step)
+            if (idx % 3 == 0 && Int(py / step) % 2 == 0) || (t < 0.7 && (idx * 7) % 5 == 0) {
+                let alpha = 0.055 * t
+                ctx.setFillColor(cg(15, 23, 42, alpha))
+                ctx.fill(CGRect(x: px, y: py, width: 2, height: 2))
+            }
+            px += step
+        }
+        py += step
+    }
+    ctx.restoreGState()
+
+    // Slim top matte-black MacBook bezel + seamless dipping notch
     let verFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
     let verWidth = ceil((version as NSString).size(withAttributes: [.font: verFont]).width)
-    let canopyH: CGFloat = 54
+    let canopyH: CGFloat = 12
     let notchW: CGFloat = max(212, ceil(148 + verWidth))
-    let notchDip: CGFloat = 86
+    let notchDip: CGFloat = 46
     let notchLeft = bounds.midX - notchW / 2
     let notchRight = bounds.midX + notchW / 2
-    let fillet: CGFloat = 12
-    let cornerR: CGFloat = 16
+    let fillet: CGFloat = 10
+    let cornerR: CGFloat = 14
 
     let bezel = CGMutablePath()
     bezel.move(to: CGPoint(x: 0, y: 0))
@@ -192,7 +214,7 @@ private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: Stri
     bezel.closeSubpath()
 
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 12, color: cg(0, 0, 0, 0.45))
+    ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 10, color: cg(15, 23, 42, 0.22))
     ctx.addPath(bezel)
     ctx.setFillColor(cg(6, 8, 14))
     ctx.fillPath()
@@ -219,121 +241,138 @@ private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: Stri
     seam.addQuadCurve(to: CGPoint(x: notchRight + fillet, y: canopyH), control: CGPoint(x: notchRight, y: canopyH))
     seam.addLine(to: CGPoint(x: bounds.width, y: canopyH))
     ctx.addPath(seam)
-    ctx.setStrokeColor(cg(255, 255, 255, 0.11))
+    ctx.setStrokeColor(cg(255, 255, 255, 0.14))
     ctx.setLineWidth(1.0)
     ctx.strokePath()
 
     // Notch content: glowing cyan dot + "Morrow" + version
-    let notchMidY: CGFloat = 65
+    let notchMidY: CGFloat = 25
     ctx.setFillColor(cg(125, 211, 252, 0.30))
-    ctx.fillEllipse(in: CGRect(x: notchLeft + 24, y: notchMidY - 6, width: 12, height: 12))
+    ctx.fillEllipse(in: CGRect(x: notchLeft + 22, y: notchMidY - 6, width: 12, height: 12))
     ctx.setFillColor(cg(165, 236, 255))
-    ctx.fillEllipse(in: CGRect(x: notchLeft + 27, y: notchMidY - 3, width: 6, height: 6))
+    ctx.fillEllipse(in: CGRect(x: notchLeft + 25, y: notchMidY - 3, width: 6, height: 6))
 
     drawText(
         "Morrow",
-        at: CGPoint(x: notchLeft + 44, y: notchMidY - 9),
-        font: .systemFont(ofSize: 14, weight: .semibold),
+        at: CGPoint(x: notchLeft + 42, y: notchMidY - 9),
+        font: .systemFont(ofSize: 13.5, weight: .semibold),
         color: ns(248, 250, 252)
     )
     drawText(
         version,
-        at: CGPoint(x: notchRight - 24, y: notchMidY - 7.5),
+        at: CGPoint(x: notchRight - 22, y: notchMidY - 7.5),
         font: verFont,
         color: ns(125, 211, 252, 0.88),
         alignment: .right,
         maxWidth: notchW - 80
     )
 
-    // Precision hardware registration corner brackets around Applications (centered at 474, 212)
-    let rightCenter = CGPoint(x: 474, y: 212)
-    let dz = CGRect(x: rightCenter.x - 66, y: rightCenter.y - 66, width: 132, height: 132)
-    let well = CGPath(roundedRect: dz, cornerWidth: 28, cornerHeight: 28, transform: nil)
-    ctx.addPath(well)
-    ctx.setFillColor(cg(255, 255, 255, 0.04))
-    ctx.fillPath()
-    ctx.addPath(well)
-    ctx.setStrokeColor(cg(255, 255, 255, 0.08))
+    // Pixel-stepped drop target well & registration brackets around Applications (centered at 474, 200)
+    let rightCenter = CGPoint(x: 474, y: 200)
+    let dz = CGRect(x: rightCenter.x - 62, y: rightCenter.y - 62, width: 124, height: 124)
+    ctx.saveGState()
+    ctx.setShouldAntialias(false)
+    ctx.setFillColor(cg(255, 255, 255, 0.60))
+    ctx.fill(dz)
+    ctx.setStrokeColor(cg(148, 163, 184, 0.40))
     ctx.setLineWidth(1.0)
-    ctx.strokePath()
+    ctx.stroke(dz)
 
+    // Crisp 90-degree 2.5pt-thick pixel corner brackets
     let bRect = dz.insetBy(dx: -5, dy: -5)
     let leg: CGFloat = 14
-    let r: CGFloat = 8
-    let brackets = CGMutablePath()
-    brackets.move(to: CGPoint(x: bRect.minX, y: bRect.minY + leg))
-    brackets.addLine(to: CGPoint(x: bRect.minX, y: bRect.minY + r))
-    brackets.addQuadCurve(to: CGPoint(x: bRect.minX + r, y: bRect.minY), control: CGPoint(x: bRect.minX, y: bRect.minY))
-    brackets.addLine(to: CGPoint(x: bRect.minX + leg, y: bRect.minY))
+    let t: CGFloat = 2.5
+    ctx.setFillColor(cg(13, 91, 217, 0.72))
+    // Top-left
+    ctx.fill(CGRect(x: bRect.minX, y: bRect.minY, width: leg, height: t))
+    ctx.fill(CGRect(x: bRect.minX, y: bRect.minY, width: t, height: leg))
+    // Top-right
+    ctx.fill(CGRect(x: bRect.maxX - leg, y: bRect.minY, width: leg, height: t))
+    ctx.fill(CGRect(x: bRect.maxX - t, y: bRect.minY, width: t, height: leg))
+    // Bottom-right
+    ctx.fill(CGRect(x: bRect.maxX - leg, y: bRect.maxY - t, width: leg, height: t))
+    ctx.fill(CGRect(x: bRect.maxX - t, y: bRect.maxY - leg, width: t, height: leg))
+    // Bottom-left
+    ctx.fill(CGRect(x: bRect.minX, y: bRect.maxY - t, width: leg, height: t))
+    ctx.fill(CGRect(x: bRect.minX, y: bRect.maxY - leg, width: t, height: leg))
+    ctx.restoreGState()
 
-    brackets.move(to: CGPoint(x: bRect.maxX - leg, y: bRect.minY))
-    brackets.addLine(to: CGPoint(x: bRect.maxX - r, y: bRect.minY))
-    brackets.addQuadCurve(to: CGPoint(x: bRect.maxX, y: bRect.minY + r), control: CGPoint(x: bRect.maxX, y: bRect.minY))
-    brackets.addLine(to: CGPoint(x: bRect.maxX, y: bRect.minY + leg))
-
-    brackets.move(to: CGPoint(x: bRect.maxX, y: bRect.maxY - leg))
-    brackets.addLine(to: CGPoint(x: bRect.maxX, y: bRect.maxY - r))
-    brackets.addQuadCurve(to: CGPoint(x: bRect.maxX - r, y: bRect.maxY), control: CGPoint(x: bRect.maxX, y: bRect.maxY))
-    brackets.addLine(to: CGPoint(x: bRect.maxX - leg, y: bRect.maxY))
-
-    brackets.move(to: CGPoint(x: bRect.minX + leg, y: bRect.maxY))
-    brackets.addLine(to: CGPoint(x: bRect.minX + r, y: bRect.maxY))
-    brackets.addQuadCurve(to: CGPoint(x: bRect.minX, y: bRect.maxY - r), control: CGPoint(x: bRect.minX, y: bRect.maxY))
-    brackets.addLine(to: CGPoint(x: bRect.minX, y: bRect.maxY - leg))
-
-    ctx.setLineCap(.round)
-    ctx.addPath(brackets)
-    ctx.setStrokeColor(cg(125, 211, 252, 0.55))
-    ctx.setLineWidth(1.6)
-    ctx.strokePath()
-
-    // Stepped motion guide from Morrow (x=186) to Applications (x=474)
-    let guideY: CGFloat = 212
-    let fromX: CGFloat = 266
-    let toX: CGFloat = 392
-    let dotXs: [CGFloat] = [fromX + 8, fromX + 22, fromX + 36]
-    let dotAlphas: [CGFloat] = [0.22, 0.45, 0.72]
+    // Modern -> Pixel Morphing Timeline Arrow at y = 200 (crosses invisible threshold at x = 330)
+    let guideY: CGFloat = 200
+    // Left half (x < 330): smooth Modern circles + anti-aliased vector track
+    let dotXs: [CGFloat] = [272, 286, 300]
+    let dotAlphas: [CGFloat] = [0.22, 0.45, 0.68]
     for (dx, alpha) in zip(dotXs, dotAlphas) {
-        ctx.setFillColor(cg(165, 236, 255, alpha))
+        ctx.setFillColor(cg(13, 91, 217, alpha))
         ctx.fillEllipse(in: CGRect(x: dx - 2.2, y: guideY - 2.2, width: 4.4, height: 4.4))
     }
-    let linePath = CGPath(
-        rect: CGRect(x: fromX + 48, y: guideY - 1, width: (toX - 10) - (fromX + 48), height: 2),
+    let smoothTrack = CGPath(
+        rect: CGRect(x: 310, y: guideY - 1.2, width: thresholdX - 310, height: 2.4),
         transform: nil
     )
     fillLinearGradient(
         ctx,
-        path: linePath,
-        stops: [(0, cg(148, 163, 184, 0.25)), (1, cg(165, 236, 255, 0.90))],
-        start: CGPoint(x: fromX + 48, y: guideY),
-        end: CGPoint(x: toX - 8, y: guideY)
+        path: smoothTrack,
+        stops: [(0, cg(100, 116, 139, 0.30)), (1, cg(13, 91, 217, 0.85))],
+        start: CGPoint(x: 310, y: guideY),
+        end: CGPoint(x: thresholdX, y: guideY)
     )
 
-    let chev = CGMutablePath()
-    chev.move(to: CGPoint(x: toX - 16, y: guideY - 8))
-    chev.addLine(to: CGPoint(x: toX - 6, y: guideY))
-    chev.addLine(to: CGPoint(x: toX - 16, y: guideY + 8))
-    ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-    ctx.addPath(chev)
-    ctx.setStrokeColor(cg(165, 236, 255))
-    ctx.setLineWidth(2.2)
-    ctx.strokePath()
+    // Right half (x >= 330): morphs into crisp non-antialiased 8-bit pixel blocks + pixel chevron
+    ctx.saveGState()
+    ctx.setShouldAntialias(false)
+    let pxUnit: CGFloat = 4.0
+    // Subtle indigo-cyan pixel sparks right at the invisible crossover (x = 328..338)
+    ctx.setFillColor(cg(108, 123, 255, 0.70))
+    ctx.fill(CGRect(x: thresholdX - 2, y: guideY - 10, width: 3, height: 3))
+    ctx.fill(CGRect(x: thresholdX + 4, y: guideY + 7, width: 3, height: 3))
+    ctx.setFillColor(cg(14, 165, 233, 0.60))
+    ctx.fill(CGRect(x: thresholdX + 8, y: guideY - 14, width: 2, height: 2))
 
-    // Bottom two-line installer instruction
+    // Pixelated trail blocks from x = 330 to x = 382
+    let pixelBlocks: [(CGFloat, CGFloat)] = [
+        (332, guideY - 2),
+        (338, guideY - 2),
+        (344, guideY - 2),
+        (352, guideY - 2),
+        (360, guideY - 2),
+        (368, guideY - 2),
+        (376, guideY - 2)
+    ]
+    for (idx, (bx, by)) in pixelBlocks.enumerated() {
+        let alpha = 0.78 + Double(idx) * 0.035
+        ctx.setFillColor(cg(13, 91, 217, min(1.0, alpha)))
+        ctx.fill(CGRect(x: bx, y: by, width: pxUnit, height: pxUnit))
+    }
+
+    // Crisp 8-bit pixel-art chevron >
+    let chevBlocks: [(CGFloat, CGFloat)] = [
+        (376, guideY - 10),
+        (380, guideY - 6),
+        (384, guideY - 2),
+        (380, guideY + 2),
+        (376, guideY + 6)
+    ]
+    ctx.setFillColor(cg(29, 78, 216))
+    for (cx, cy) in chevBlocks {
+        ctx.fill(CGRect(x: cx, y: cy, width: pxUnit, height: pxUnit))
+    }
+    ctx.restoreGState()
+
+    // Bottom two-line installer instruction (high contrast on light porcelain stage)
     drawText(
         "Drag Morrow into Applications",
-        at: CGPoint(x: bounds.midX, y: 354),
+        at: CGPoint(x: bounds.midX, y: 352),
         font: .systemFont(ofSize: 13.5, weight: .semibold),
-        color: ns(226, 232, 240),
+        color: ns(15, 23, 42),
         alignment: .center,
         maxWidth: 460
     )
     drawText(
         "Launch Morrow from Applications or Spotlight after copying",
-        at: CGPoint(x: bounds.midX, y: 376),
+        at: CGPoint(x: bounds.midX, y: 374),
         font: .systemFont(ofSize: 11.5, weight: .regular),
-        color: ns(138, 152, 174),
+        color: ns(71, 85, 105),
         alignment: .center,
         maxWidth: 500
     )
