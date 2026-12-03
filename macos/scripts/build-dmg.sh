@@ -304,7 +304,7 @@ echo "==> Creating DMG"
 # Remove previous DMG if exists
 rm -f "$OUTPUT_DMG"
 
-DMG_VOL_NAME="Morrow ${VERSION}"
+DMG_VOL_NAME="Morrow"
 DMG_WIN_W=660
 DMG_WIN_H=448
 DMG_ICON_SIZE=112
@@ -366,10 +366,8 @@ else
 
     if [ -n "$DMG_DEVICE" ] && [ -d "$MOUNT_DIR" ]; then
         SETFILE_BIN="$(command -v SetFile || xcrun --find SetFile 2>/dev/null || true)"
-        if [ -n "$SETFILE_BIN" ]; then
-            [ -f "$MOUNT_DIR/.VolumeIcon.icns" ] && "$SETFILE_BIN" -a C "$MOUNT_DIR" || true
-            [ -d "$MOUNT_DIR/.background" ] && "$SETFILE_BIN" -a V "$MOUNT_DIR/.background" || true
-            [ -f "$MOUNT_DIR/.VolumeIcon.icns" ] && "$SETFILE_BIN" -a V "$MOUNT_DIR/.VolumeIcon.icns" || true
+        if [ -n "$SETFILE_BIN" ] && [ -d "$MOUNT_DIR/.background" ]; then
+            "$SETFILE_BIN" -a V "$MOUNT_DIR/.background" || true
         fi
 
         if [ "${SKIP_DMG_FINDER_STYLE:-0}" != "1" ] && command -v osascript >/dev/null 2>&1; then
@@ -412,9 +410,17 @@ EOF
             fi
         fi
 
+        if [ -s "$VOL_ICON_ICNS" ]; then
+            cp "$VOL_ICON_ICNS" "$MOUNT_DIR/.VolumeIcon.icns"
+            if [ -n "$SETFILE_BIN" ]; then
+                "$SETFILE_BIN" -a C "$MOUNT_DIR" || true
+                "$SETFILE_BIN" -a V "$MOUNT_DIR/.VolumeIcon.icns" || true
+            fi
+        fi
+
         sync
         sleep 1
-        hdiutil detach "$DMG_DEVICE" -quiet || { sleep 2; hdiutil detach "$DMG_DEVICE" -force; }
+        hdiutil detach "$MOUNT_DIR" -quiet || hdiutil detach "$DMG_DEVICE" -quiet || { sleep 2; hdiutil detach "$DMG_DEVICE" -force; }
         DMG_DEVICE=""
     fi
 

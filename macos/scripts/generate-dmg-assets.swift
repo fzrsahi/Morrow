@@ -150,9 +150,9 @@ private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: Stri
     ) {
         ctx.drawRadialGradient(
             glow,
-            startCenter: CGPoint(x: bounds.midX, y: 46),
+            startCenter: CGPoint(x: bounds.midX, y: 38),
             startRadius: 0,
-            endCenter: CGPoint(x: bounds.midX, y: 46),
+            endCenter: CGPoint(x: bounds.midX, y: 38),
             endRadius: 240,
             options: []
         )
@@ -179,52 +179,50 @@ private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: Stri
     }
     ctx.restoreGState()
 
-    // Slim top matte-black MacBook bezel + seamless dipping notch
+    // Notch-only top header hanging flush from y = 0 (no full-width black bar, no dot)
+    let titleFont = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
     let verFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-    let verWidth = ceil((version as NSString).size(withAttributes: [.font: verFont]).width)
-    let canopyH: CGFloat = 12
-    let notchW: CGFloat = max(212, ceil(148 + verWidth))
-    let notchDip: CGFloat = 46
+    let morrowW = ceil(("Morrow" as NSString).size(withAttributes: [.font: titleFont]).width)
+    let verW = ceil((version as NSString).size(withAttributes: [.font: verFont]).width)
+    let labelGap: CGFloat = 12
+    let notchW: CGFloat = max(168, ceil(morrowW + labelGap + verW + 44))
+    let notchDip: CGFloat = 38
     let notchLeft = bounds.midX - notchW / 2
     let notchRight = bounds.midX + notchW / 2
     let fillet: CGFloat = 10
     let cornerR: CGFloat = 14
 
-    let bezel = CGMutablePath()
-    bezel.move(to: CGPoint(x: 0, y: 0))
-    bezel.addLine(to: CGPoint(x: bounds.width, y: 0))
-    bezel.addLine(to: CGPoint(x: bounds.width, y: canopyH))
-    bezel.addLine(to: CGPoint(x: notchRight + fillet, y: canopyH))
-    bezel.addQuadCurve(to: CGPoint(x: notchRight, y: canopyH + fillet), control: CGPoint(x: notchRight, y: canopyH))
-    bezel.addLine(to: CGPoint(x: notchRight, y: notchDip - cornerR))
-    bezel.addArc(
+    let notch = CGMutablePath()
+    notch.move(to: CGPoint(x: notchLeft - fillet, y: 0))
+    notch.addLine(to: CGPoint(x: notchRight + fillet, y: 0))
+    notch.addQuadCurve(to: CGPoint(x: notchRight, y: fillet), control: CGPoint(x: notchRight, y: 0))
+    notch.addLine(to: CGPoint(x: notchRight, y: notchDip - cornerR))
+    notch.addArc(
         tangent1End: CGPoint(x: notchRight, y: notchDip),
         tangent2End: CGPoint(x: notchRight - cornerR, y: notchDip),
         radius: cornerR
     )
-    bezel.addLine(to: CGPoint(x: notchLeft + cornerR, y: notchDip))
-    bezel.addArc(
+    notch.addLine(to: CGPoint(x: notchLeft + cornerR, y: notchDip))
+    notch.addArc(
         tangent1End: CGPoint(x: notchLeft, y: notchDip),
         tangent2End: CGPoint(x: notchLeft, y: notchDip - cornerR),
         radius: cornerR
     )
-    bezel.addLine(to: CGPoint(x: notchLeft, y: canopyH + fillet))
-    bezel.addQuadCurve(to: CGPoint(x: notchLeft - fillet, y: canopyH), control: CGPoint(x: notchLeft, y: canopyH))
-    bezel.addLine(to: CGPoint(x: 0, y: canopyH))
-    bezel.closeSubpath()
+    notch.addLine(to: CGPoint(x: notchLeft, y: fillet))
+    notch.addQuadCurve(to: CGPoint(x: notchLeft - fillet, y: 0), control: CGPoint(x: notchLeft, y: 0))
+    notch.closeSubpath()
 
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -4), blur: 10, color: cg(15, 23, 42, 0.22))
-    ctx.addPath(bezel)
+    ctx.setShadow(offset: CGSize(width: 0, height: -3), blur: 8, color: cg(15, 23, 42, 0.18))
+    ctx.addPath(notch)
     ctx.setFillColor(cg(6, 8, 14))
     ctx.fillPath()
     ctx.restoreGState()
 
-    // Hairline bezel rim
+    // Subtle hairline rim along the notch curve
     let seam = CGMutablePath()
-    seam.move(to: CGPoint(x: 0, y: canopyH))
-    seam.addLine(to: CGPoint(x: notchLeft - fillet, y: canopyH))
-    seam.addQuadCurve(to: CGPoint(x: notchLeft, y: canopyH + fillet), control: CGPoint(x: notchLeft, y: canopyH))
+    seam.move(to: CGPoint(x: notchLeft - fillet, y: 0))
+    seam.addQuadCurve(to: CGPoint(x: notchLeft, y: fillet), control: CGPoint(x: notchLeft, y: 0))
     seam.addLine(to: CGPoint(x: notchLeft, y: notchDip - cornerR))
     seam.addArc(
         tangent1End: CGPoint(x: notchLeft, y: notchDip),
@@ -237,34 +235,26 @@ private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: Stri
         tangent2End: CGPoint(x: notchRight, y: notchDip - cornerR),
         radius: cornerR
     )
-    seam.addLine(to: CGPoint(x: notchRight, y: canopyH + fillet))
-    seam.addQuadCurve(to: CGPoint(x: notchRight + fillet, y: canopyH), control: CGPoint(x: notchRight, y: canopyH))
-    seam.addLine(to: CGPoint(x: bounds.width, y: canopyH))
+    seam.addLine(to: CGPoint(x: notchRight, y: fillet))
+    seam.addQuadCurve(to: CGPoint(x: notchRight + fillet, y: 0), control: CGPoint(x: notchRight, y: 0))
     ctx.addPath(seam)
-    ctx.setStrokeColor(cg(255, 255, 255, 0.14))
+    ctx.setStrokeColor(cg(255, 255, 255, 0.10))
     ctx.setLineWidth(1.0)
     ctx.strokePath()
 
-    // Notch content: glowing cyan dot + "Morrow" + version
-    let notchMidY: CGFloat = 25
-    ctx.setFillColor(cg(125, 211, 252, 0.30))
-    ctx.fillEllipse(in: CGRect(x: notchLeft + 22, y: notchMidY - 6, width: 12, height: 12))
-    ctx.setFillColor(cg(165, 236, 255))
-    ctx.fillEllipse(in: CGRect(x: notchLeft + 25, y: notchMidY - 3, width: 6, height: 6))
-
+    // Centered "Morrow" + version inside the notch (no status dot)
+    let groupLeft = bounds.midX - (morrowW + labelGap + verW) / 2
     drawText(
         "Morrow",
-        at: CGPoint(x: notchLeft + 42, y: notchMidY - 9),
-        font: .systemFont(ofSize: 13.5, weight: .semibold),
+        at: CGPoint(x: groupLeft, y: 10.5),
+        font: titleFont,
         color: ns(248, 250, 252)
     )
     drawText(
         version,
-        at: CGPoint(x: notchRight - 22, y: notchMidY - 7.5),
+        at: CGPoint(x: groupLeft + morrowW + labelGap, y: 12),
         font: verFont,
-        color: ns(125, 211, 252, 0.88),
-        alignment: .right,
-        maxWidth: notchW - 80
+        color: ns(125, 211, 252, 0.90)
     )
 
     // Pixel-stepped drop target well & registration brackets around Applications (centered at 474, 200)
@@ -479,75 +469,59 @@ private func drawModernTomoIcon(in rect: CGRect, ctx: CGContext) {
     ctx.restoreGState()
 }
 
+private let systemRemovableDiskImage: NSImage? = {
+    NSImage(contentsOfFile: "/System/Library/Extensions/IOStorageFamily.kext/Contents/Resources/Removable.icns")
+}()
+
 private func drawModernVolumeIcon(in rect: CGRect, ctx: CGContext) {
-    let s = min(rect.width, rect.height) / 256.0
-    ctx.saveGState()
-    ctx.translateBy(x: rect.minX, y: rect.minY)
-    ctx.scaleBy(x: s, y: s)
+    if let diskImg = systemRemovableDiskImage {
+        var proposed = NSRect(x: 0, y: 0, width: rect.width, height: rect.height)
+        if let cgDisk = diskImg.cgImage(forProposedRect: &proposed, context: nil, hints: nil) {
+            ctx.saveGState()
+            ctx.translateBy(x: rect.minX, y: rect.maxY)
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.draw(cgDisk, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
+            ctx.restoreGState()
+        }
+    } else {
+        // Fallback procedural silver disk body
+        let s = min(rect.width, rect.height) / 256.0
+        ctx.saveGState()
+        ctx.translateBy(x: rect.minX, y: rect.minY)
+        ctx.scaleBy(x: s, y: s)
 
-    let body = CGPath(roundedRect: CGRect(x: 34, y: 40, width: 188, height: 176), cornerWidth: 34, cornerHeight: 34, transform: nil)
-    ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -5), blur: 12, color: cg(0, 0, 0, 0.38))
-    ctx.addPath(body)
-    ctx.setFillColor(cg(215, 222, 232))
-    ctx.fillPath()
-    ctx.restoreGState()
+        let body = CGPath(roundedRect: CGRect(x: 34, y: 24, width: 188, height: 204), cornerWidth: 18, cornerHeight: 18, transform: nil)
+        fillLinearGradient(
+            ctx,
+            path: body,
+            stops: [(0, cg(242, 245, 250)), (0.72, cg(210, 218, 230)), (1, cg(172, 182, 198))],
+            start: CGPoint(x: 128, y: 24),
+            end: CGPoint(x: 128, y: 228)
+        )
+        let lip = CGPath(roundedRect: CGRect(x: 34, y: 196, width: 188, height: 32), cornerWidth: 14, cornerHeight: 14, transform: nil)
+        fillLinearGradient(
+            ctx,
+            path: lip,
+            stops: [(0, cg(168, 178, 194)), (1, cg(138, 148, 164))],
+            start: CGPoint(x: 128, y: 196),
+            end: CGPoint(x: 128, y: 228)
+        )
+        ctx.setFillColor(cg(255, 255, 255, 0.85))
+        ctx.fillEllipse(in: CGRect(x: 194, y: 210, width: 6, height: 6))
+        ctx.restoreGState()
+    }
 
-    fillLinearGradient(
-        ctx,
-        path: body,
-        stops: [(0, cg(242, 245, 250)), (0.68, cg(205, 214, 228)), (1, cg(166, 178, 198))],
-        start: CGPoint(x: 128, y: 40),
-        end: CGPoint(x: 128, y: 216)
+    // Composite Modern Tomo onto the upper flat face of the removable disk (Boring-Notch style)
+    let badgeSize = rect.width * 0.56
+    let badgeRect = CGRect(
+        x: rect.midX - badgeSize / 2,
+        y: rect.minY + rect.height * 0.12,
+        width: badgeSize,
+        height: badgeSize
     )
-
-    let lip = CGPath(roundedRect: CGRect(x: 34, y: 174, width: 188, height: 42), cornerWidth: 18, cornerHeight: 18, transform: nil)
-    fillLinearGradient(
-        ctx,
-        path: lip,
-        stops: [(0, cg(148, 160, 180)), (1, cg(112, 124, 145))],
-        start: CGPoint(x: 128, y: 174),
-        end: CGPoint(x: 128, y: 216)
-    )
-    let slot = CGPath(roundedRect: CGRect(x: 64, y: 191, width: 128, height: 8), cornerWidth: 4, cornerHeight: 4, transform: nil)
-    ctx.addPath(slot)
-    ctx.setFillColor(cg(38, 46, 64))
-    ctx.fillPath()
-    ctx.fillEllipse(in: CGRect(x: 182, y: 192.5, width: 5, height: 5))
-
-    let visor = CGPath(roundedRect: CGRect(x: 70, y: 74, width: 116, height: 74), cornerWidth: 24, cornerHeight: 24, transform: nil)
     ctx.saveGState()
-    ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 6, color: cg(15, 23, 42, 0.25))
-    ctx.addPath(visor)
-    ctx.setFillColor(cg(10, 14, 24))
-    ctx.fillPath()
-    ctx.restoreGState()
-
-    fillLinearGradient(ctx, path: visor, stops: [(0, cg(10, 14, 24)), (1, cg(22, 30, 52))], start: CGPoint(x: 128, y: 74), end: CGPoint(x: 128, y: 148))
-    ctx.addPath(visor)
-    ctx.setStrokeColor(cg(125, 211, 252, 0.45))
-    ctx.setLineWidth(1.4)
-    ctx.strokePath()
-
-    let face = CGMutablePath()
-    face.move(to: CGPoint(x: 93, y: 109))
-    face.addQuadCurve(to: CGPoint(x: 111, y: 109), control: CGPoint(x: 102, y: 95))
-    face.move(to: CGPoint(x: 145, y: 109))
-    face.addQuadCurve(to: CGPoint(x: 163, y: 109), control: CGPoint(x: 154, y: 95))
-    face.move(to: CGPoint(x: 113, y: 124))
-    face.addQuadCurve(to: CGPoint(x: 143, y: 124), control: CGPoint(x: 128, y: 137))
-
-    ctx.setLineCap(.round)
-    ctx.setLineJoin(.round)
-    ctx.addPath(face)
-    ctx.setStrokeColor(cg(125, 211, 252, 0.30))
-    ctx.setLineWidth(9.0)
-    ctx.strokePath()
-    ctx.addPath(face)
-    ctx.setStrokeColor(cg(165, 236, 255))
-    ctx.setLineWidth(5.2)
-    ctx.strokePath()
-
+    ctx.setShadow(offset: CGSize(width: 0, height: -rect.height * 0.015), blur: rect.height * 0.03, color: cg(15, 23, 42, 0.28))
+    drawModernTomoIcon(in: badgeRect, ctx: ctx)
     ctx.restoreGState()
 }
 
