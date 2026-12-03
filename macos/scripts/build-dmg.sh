@@ -95,16 +95,17 @@ if [[ "$VERSION" =~ (-dev|-beta) ]]; then
     echo "==> Configured Sparkle Beta feed: appcast-dev.xml"
 fi
 
-# Generate Option C DMG background (1x/2x Retina) and Modern Tomo .icns assets
+# Generate DMG background (1x/2x Retina) and Modern Tomo .icns assets
 DMG_ASSETS_DIR="$BUILD_DIR/dmg-assets"
 DMG_BG_TIFF="$DMG_ASSETS_DIR/background.tiff"
 VOL_ICON_ICNS="$DMG_ASSETS_DIR/VolumeIcon.icns"
 APP_ICON_FALLBACK_ICNS="$DMG_ASSETS_DIR/AppIconFallback.icns"
+SWIFT_MODULE_CACHE="$BUILD_DIR/swift-module-cache"
 rm -rf "$DMG_ASSETS_DIR"
-mkdir -p "$DMG_ASSETS_DIR" /tmp/swift-module-cache
+mkdir -p "$DMG_ASSETS_DIR" "$SWIFT_MODULE_CACHE"
 if [ -f "$REPO_ROOT/scripts/generate-dmg-assets.swift" ]; then
-    echo "==> Generating Option C DMG background & Modern Tomo volume icon"
-    swift -module-cache-path /tmp/swift-module-cache \
+    echo "==> Generating DMG background & Modern Tomo volume icon"
+    swift -module-cache-path "$SWIFT_MODULE_CACHE" \
         "$REPO_ROOT/scripts/generate-dmg-assets.swift" "$VERSION" "$DMG_ASSETS_DIR"
     if command -v sips >/dev/null 2>&1 && command -v tiffutil >/dev/null 2>&1; then
         sips -s dpiWidth 72 -s dpiHeight 72 "$DMG_ASSETS_DIR/dmg-background-1x.png" >/dev/null
@@ -124,8 +125,8 @@ fi
 GENERATED_ICON="$BUILD_DIR/generated-icon/AppIcon.icon"
 ICON_INPUT="$REPO_ROOT/AppIcon.icon"
 if [ -f "$REPO_ROOT/scripts/generate-tomo-icon.swift" ]; then
-    mkdir -p /tmp/swift-module-cache
-    if swift -module-cache-path /tmp/swift-module-cache \
+    mkdir -p "$SWIFT_MODULE_CACHE"
+    if swift -module-cache-path "$SWIFT_MODULE_CACHE" \
         "$REPO_ROOT/scripts/generate-tomo-icon.swift" "$GENERATED_ICON"; then
         ICON_INPUT="$GENERATED_ICON"
         echo "==> Generated Modern Tomo AppIcon.icon"
@@ -335,14 +336,16 @@ else
         mkdir -p "$STAGING_DIR/.background"
         cp "$DMG_BG_TIFF" "$STAGING_DIR/.background/background.tiff"
     fi
+    # Pre-seed .VolumeIcon.icns in staging so hdiutil create reserves HFS+ blocks for it.
     if [ -s "$VOL_ICON_ICNS" ]; then
         cp "$VOL_ICON_ICNS" "$STAGING_DIR/.VolumeIcon.icns"
     fi
 
     RW_DMG="$BUILD_DIR/Morrow-rw.dmg"
+    RW_VOL_NAME="Morrow-Build-$$"
     rm -f "$RW_DMG"
     hdiutil create \
-        -volname "$DMG_VOL_NAME" \
+        -volname "$RW_VOL_NAME" \
         -srcfolder "$STAGING_DIR" \
         -fs HFS+ \
         -format UDRW \
@@ -350,8 +353,12 @@ else
         "$RW_DMG"
 
     DMG_DEVICE=""
+    MOUNT_DIR=""
     cleanup_dmg_mount() {
-        if [ -n "${DMG_DEVICE:-}" ]; then
+        if [ -n "${MOUNT_DIR:-}" ] && [ -d "$MOUNT_DIR" ]; then
+            hdiutil detach "$MOUNT_DIR" -quiet 2>/dev/null || \
+                hdiutil detach "$MOUNT_DIR" -force -quiet 2>/dev/null || true
+        elif [ -n "${DMG_DEVICE:-}" ]; then
             hdiutil detach "$DMG_DEVICE" -quiet 2>/dev/null || \
                 hdiutil detach "$DMG_DEVICE" -force -quiet 2>/dev/null || true
         fi
@@ -359,26 +366,30 @@ else
     }
     trap cleanup_dmg_mount EXIT
 
-    ATTACH_INFO=$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG" | \
+    ATTACH_OUT=$(hdiutil attach -readwrite -noverify -noautoopen "$RW_DMG")
+    ATTACH_INFO=$(printf '%s\n' "$ATTACH_OUT" | \
         awk -F'\t' '/\/Volumes\// { gsub(/[[:space:]]+$/, "", $1); print $1 "|" $3; exit }')
     DMG_DEVICE="${ATTACH_INFO%%|*}"
     MOUNT_DIR="${ATTACH_INFO#*|}"
 
-    if [ -n "$DMG_DEVICE" ] && [ -d "$MOUNT_DIR" ]; then
-        SETFILE_BIN="$(command -v SetFile || xcrun --find SetFile 2>/dev/null || true)"
-        if [ -n "$SETFILE_BIN" ] && [ -d "$MOUNT_DIR/.background" ]; then
-            "$SETFILE_BIN" -a V "$MOUNT_DIR/.background" || true
-        fi
+    if [ -z "$DMG_DEVICE" ] || [ -z "$MOUNT_DIR" ] || [ ! -d "$MOUNT_DIR" ]; then
+        echo "ERROR: Failed to attach read-write DMG '$RW_DMG' (device='$DMG_DEVICE', mount='$MOUNT_DIR')" >&2
+        exit 1
+    fi
 
-        if [ "${SKIP_DMG_FINDER_STYLE:-0}" != "1" ] && command -v osascript >/dev/null 2>&1; then
-            VOL_BASENAME="$(basename "$MOUNT_DIR")"
-            BG_CLAUSE=""
-            if [ -f "$MOUNT_DIR/.background/background.tiff" ]; then
-                BG_CLAUSE='set background picture of viewOptions to file ".background:background.tiff"'
-            fi
-            if osascript <<EOF
+    SETFILE_BIN="$(command -v SetFile || xcrun --find SetFile 2>/dev/null || true)"
+    if [ -n "$SETFILE_BIN" ] && [ -d "$MOUNT_DIR/.background" ]; then
+        "$SETFILE_BIN" -a V "$MOUNT_DIR/.background" || true
+    fi
+
+    if [ "${SKIP_DMG_FINDER_STYLE:-0}" != "1" ] && command -v osascript >/dev/null 2>&1; then
+        BG_CLAUSE=""
+        if [ -f "$MOUNT_DIR/.background/background.tiff" ]; then
+            BG_CLAUSE='set background picture of viewOptions to file ".background:background.tiff"'
+        fi
+        if osascript <<EOF
 tell application "Finder"
-    tell disk "$VOL_BASENAME"
+    tell disk "$RW_VOL_NAME"
         open
         set current view of container window to icon view
         set toolbar visible of container window to false
@@ -403,26 +414,31 @@ tell application "Finder"
     end tell
 end tell
 EOF
-            then
-                echo "==> Styled Finder DMG layout (${DMG_WIN_W}x${DMG_WIN_H})"
-            else
-                echo "==> WARNING: Finder AppleScript styling skipped (headless or permission denied)"
-            fi
+        then
+            echo "==> Styled Finder DMG layout (${DMG_WIN_W}x${DMG_WIN_H})"
+        else
+            echo "==> WARNING: Finder AppleScript styling skipped (headless or permission denied)"
         fi
-
-        if [ -s "$VOL_ICON_ICNS" ]; then
-            cp "$VOL_ICON_ICNS" "$MOUNT_DIR/.VolumeIcon.icns"
-            if [ -n "$SETFILE_BIN" ]; then
-                "$SETFILE_BIN" -a C "$MOUNT_DIR" || true
-                "$SETFILE_BIN" -a V "$MOUNT_DIR/.VolumeIcon.icns" || true
-            fi
-        fi
-
-        sync
-        sleep 1
-        hdiutil detach "$MOUNT_DIR" -quiet || hdiutil detach "$DMG_DEVICE" -quiet || { sleep 2; hdiutil detach "$DMG_DEVICE" -force; }
-        DMG_DEVICE=""
     fi
+
+    # Finder's `update` pass can strip .VolumeIcon.icns from the volume root,
+    # so restore it and set the custom-icon / invisible flags after closing Finder,
+    # then rename the volume from the temporary build name to "Morrow".
+    if [ -s "$VOL_ICON_ICNS" ]; then
+        cp "$VOL_ICON_ICNS" "$MOUNT_DIR/.VolumeIcon.icns"
+        if [ -n "$SETFILE_BIN" ]; then
+            "$SETFILE_BIN" -a C "$MOUNT_DIR" || true
+            "$SETFILE_BIN" -a V "$MOUNT_DIR/.VolumeIcon.icns" || true
+        fi
+    fi
+
+    diskutil rename "$DMG_DEVICE" "$DMG_VOL_NAME" >/dev/null
+    MOUNT_DIR=""
+
+    sync
+    sleep 1
+    hdiutil detach "$DMG_DEVICE" -quiet || { sleep 2; hdiutil detach "$DMG_DEVICE" -force; }
+    DMG_DEVICE=""
 
     hdiutil convert "$RW_DMG" -format UDZO -imagekey zlib-level=9 -ov -o "$OUTPUT_DMG"
     rm -f "$RW_DMG"

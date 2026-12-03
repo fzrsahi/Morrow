@@ -126,7 +126,7 @@ private func drawText(
     attr.draw(in: NSRect(x: drawX, y: point.y, width: maxWidth, height: ceil(measured.height) + 4))
 }
 
-// MARK: - Option C Background (660 x 420 pt) + Invisible Modern -> Pixel Threshold
+// MARK: - DMG Background (660 x 420 pt) + Invisible Modern -> Pixel Threshold
 
 private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: String) {
     let cs = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -138,7 +138,7 @@ private func drawOptionCBackground(ctx: CGContext, bounds: CGRect, version: Stri
         ctx,
         path: stagePath,
         stops: [(0, cg(243, 246, 250)), (1, cg(228, 234, 243))],
-        start: CGPoint(x: bounds.midX, y: 12),
+        start: CGPoint(x: bounds.midX, y: 0),
         end: CGPoint(x: bounds.midX, y: bounds.height)
     )
 
@@ -474,15 +474,14 @@ private let systemRemovableDiskImage: NSImage? = {
 }()
 
 private func drawModernVolumeIcon(in rect: CGRect, ctx: CGContext) {
-    if let diskImg = systemRemovableDiskImage {
-        var proposed = NSRect(x: 0, y: 0, width: rect.width, height: rect.height)
-        if let cgDisk = diskImg.cgImage(forProposedRect: &proposed, context: nil, hints: nil) {
-            ctx.saveGState()
-            ctx.translateBy(x: rect.minX, y: rect.maxY)
-            ctx.scaleBy(x: 1, y: -1)
-            ctx.draw(cgDisk, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
-            ctx.restoreGState()
-        }
+    var proposed = NSRect(origin: .zero, size: rect.size)
+    if let diskImg = systemRemovableDiskImage,
+       let cgDisk = diskImg.cgImage(forProposedRect: &proposed, context: nil, hints: nil) {
+        ctx.saveGState()
+        ctx.translateBy(x: rect.minX, y: rect.maxY)
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.draw(cgDisk, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
+        ctx.restoreGState()
     } else {
         // Fallback procedural silver disk body
         let s = min(rect.width, rect.height) / 256.0
