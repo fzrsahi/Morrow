@@ -13,6 +13,7 @@
 
   --container: 1160px;
   --gutter: clamp(18px, 3vw, 32px);
+  --r-notch: 22px;
 }
 
 /* ---------- PIXEL WORLD (Default: 8-Bit Arcade / Cyber Instrument) ---------- */
@@ -175,12 +176,10 @@ button {
   justify-content: space-between;
   gap: clamp(12px, 2.2vw, 28px);
   height: 52px;
-  padding: 6px 10px 6px 16px;
+  padding: 6px 14px 6px 16px;
   background: var(--notch-bg);
   color: var(--notch-ink);
-  border-inline: 1px solid var(--notch-border);
-  border-bottom: 1px solid var(--notch-border);
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  border-radius: 0 0 var(--r-notch) var(--r-notch);
   box-shadow: var(--shadow-notch);
   transition:
     padding 320ms var(--ease-out),
@@ -189,13 +188,16 @@ button {
     background-color 240ms ease;
 }
 
-html[data-theme="modern"] .notch-island {
-  border-color: transparent;
+html[data-theme="pixel"] .notch-island {
+  box-shadow: none;
+  filter:
+    drop-shadow(0 1px 0 rgba(55, 75, 102, 0.72))
+    drop-shadow(0 16px 32px rgba(0, 0, 0, 0.85));
 }
 
 .notch-header.is-scrolled .notch-island {
   height: 48px;
-  padding: 5px 8px 5px 14px;
+  padding: 5px 12px 5px 14px;
 }
 
 /* Concave Notch Ears flanking top-left and top-right */
@@ -216,10 +218,6 @@ html[data-theme="modern"] .notch-island {
 .notch-ear--right {
   right: -17.5px;
   transform: scaleX(-1);
-}
-
-html[data-theme="pixel"] .notch-ear {
-  opacity: 0;
 }
 
 .notch-brand {
