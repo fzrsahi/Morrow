@@ -79,9 +79,13 @@ final class PrayerBannerSuppressionTests: XCTestCase {
         manager.tick(now: dzuhur.date)
         XCTAssertTrue(manager.showMiniPeekBanner)
         XCTAssertEqual(manager.miniPeekBannerTitle, "Dhuhr Time Has Arrived")
+        XCTAssertEqual(manager.upcomingPrayer?.prayer, .ashar)
+        XCTAssertEqual(manager.miniPeekBannerPrayer, .dzuhur)
+        XCTAssertEqual(PrayerMiniPeekBannerView(manager: manager, displayMode: .notch) {}.activePrayerType, .dzuhur)
 
         // No duplicate fire within the same day at item.date + 5s
         manager.dismissMiniPeekBanner()
+        XCTAssertNil(manager.miniPeekBannerPrayer)
         let dzuhurPlus5 = dzuhur.date.addingTimeInterval(5)
         manager.simulatedDate = dzuhurPlus5
         manager.tick(now: dzuhurPlus5)
@@ -93,6 +97,145 @@ final class PrayerBannerSuppressionTests: XCTestCase {
         manager.tick(now: asharPlus5)
         XCTAssertTrue(manager.showMiniPeekBanner)
         XCTAssertEqual(manager.miniPeekBannerTitle, "Asr Time Has Arrived")
+        XCTAssertEqual(manager.upcomingPrayer?.prayer, .maghrib)
+        XCTAssertEqual(manager.miniPeekBannerPrayer, .ashar)
+        XCTAssertEqual(PrayerMiniPeekBannerView(manager: manager, displayMode: .notch) {}.activePrayerType, .ashar)
+    }
+
+    func testMaghribAndIshaEntryBannersShowArrivedPrayerEvenAfterUpcomingAdvances() throws {
+        let defaults = UserDefaults.standard
+        let oldEnabled = defaults.object(forKey: SettingsKey.prayerEnabled)
+        let oldSound = defaults.object(forKey: SettingsKey.prayerSoundEnabled)
+        let manager = PrayerTimeManager.shared
+        addTeardownBlock {
+            manager.simulatedDate = nil
+            manager.dismissMiniPeekBanner()
+            if let oldEnabled { defaults.set(oldEnabled, forKey: SettingsKey.prayerEnabled) } else { defaults.removeObject(forKey: SettingsKey.prayerEnabled) }
+            if let oldSound { defaults.set(oldSound, forKey: SettingsKey.prayerSoundEnabled) } else { defaults.removeObject(forKey: SettingsKey.prayerSoundEnabled) }
+        }
+
+        defaults.set(true, forKey: SettingsKey.prayerEnabled)
+        defaults.set(false, forKey: SettingsKey.prayerSoundEnabled)
+        // Use a future day so prior tests' triggeredAlerts for today cannot mask Maghrib/Isha
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = manager.timeZone
+        let futureDate = try XCTUnwrap(cal.date(byAdding: .day, value: 3, to: Date()))
+        manager.simulatedDate = futureDate
+        manager.forceRecalculate()
+        manager.dismissMiniPeekBanner()
+
+        let maghrib = try XCTUnwrap(manager.todaySchedule?.fivePrayers.first { $0.prayer == .maghrib })
+        let isya = try XCTUnwrap(manager.todaySchedule?.fivePrayers.first { $0.prayer == .isya })
+
+        // Maghrib arrival: upcomingPrayer advances to Isha, but banner must display Maghrib
+        manager.simulatedDate = maghrib.date
+        manager.tick(now: maghrib.date)
+        XCTAssertTrue(manager.showMiniPeekBanner)
+        XCTAssertEqual(manager.upcomingPrayer?.prayer, .isya)
+        XCTAssertEqual(manager.miniPeekBannerPrayer, .maghrib)
+        XCTAssertEqual(PrayerMiniPeekBannerView(manager: manager, displayMode: .notch) {}.activePrayerType, .maghrib)
+
+        manager.dismissMiniPeekBanner()
+
+        // Isha arrival: upcomingPrayer advances to tomorrow's Fajr, but banner must display Isha
+        manager.simulatedDate = isya.date
+        manager.tick(now: isya.date)
+        XCTAssertTrue(manager.showMiniPeekBanner)
+        XCTAssertEqual(manager.upcomingPrayer?.prayer, .subuh)
+        XCTAssertEqual(manager.miniPeekBannerPrayer, .isya)
+        XCTAssertEqual(PrayerMiniPeekBannerView(manager: manager, displayMode: .notch) {}.activePrayerType, .isya)
+    }
+
+    func testDeferredPrayerEntryBannerPreservesArrivedPrayerWhenFlushed() throws {
+        let defaults = UserDefaults.standard
+        let oldEnabled = defaults.object(forKey: SettingsKey.prayerEnabled)
+        let oldSound = defaults.object(forKey: SettingsKey.prayerSoundEnabled)
+        let manager = PrayerTimeManager.shared
+        addTeardownBlock {
+            manager.simulatedDate = nil
+            manager.appState = nil
+            manager.dismissMiniPeekBanner()
+            if let oldEnabled { defaults.set(oldEnabled, forKey: SettingsKey.prayerEnabled) } else { defaults.removeObject(forKey: SettingsKey.prayerEnabled) }
+            if let oldSound { defaults.set(oldSound, forKey: SettingsKey.prayerSoundEnabled) } else { defaults.removeObject(forKey: SettingsKey.prayerSoundEnabled) }
+        }
+
+        defaults.set(true, forKey: SettingsKey.prayerEnabled)
+        defaults.set(false, forKey: SettingsKey.prayerSoundEnabled)
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = manager.timeZone
+        let futureDate = try XCTUnwrap(cal.date(byAdding: .day, value: 4, to: Date()))
+        manager.simulatedDate = futureDate
+        manager.forceRecalculate()
+        manager.dismissMiniPeekBanner()
+
+        let appState = makeAppState(status: .waitingApproval)
+        manager.appState = appState
+
+        let maghrib = try XCTUnwrap(manager.todaySchedule?.fivePrayers.first { $0.prayer == .maghrib })
+        manager.simulatedDate = maghrib.date
+        manager.tick(now: maghrib.date)
+        XCTAssertFalse(manager.showMiniPeekBanner)
+        XCTAssertEqual(manager.upcomingPrayer?.prayer, .isya)
+
+        var session = SessionSnapshot()
+        session.source = "claude"
+        session.status = .idle
+        appState.sessions["test"] = session
+        appState.refreshDerivedState()
+        appState.surface = .sessionList
+        manager.checkAndFlushPendingBanner(appState: appState)
+
+        XCTAssertTrue(manager.showMiniPeekBanner)
+        XCTAssertEqual(manager.miniPeekBannerPrayer, .maghrib)
+        XCTAssertEqual(PrayerMiniPeekBannerView(manager: manager, displayMode: .notch) {}.activePrayerType, .maghrib)
+    }
+
+    func testResolvedActivePrayerPriorityOrder() {
+        XCTAssertEqual(
+            PrayerMiniPeekBannerView.resolvedActivePrayer(
+                previewPrayer: .subuh,
+                bannerPrayer: .maghrib,
+                bannerTitle: "Isha Time Has Arrived",
+                upcomingPrayer: .isya
+            ),
+            .subuh
+        )
+        XCTAssertEqual(
+            PrayerMiniPeekBannerView.resolvedActivePrayer(
+                previewPrayer: nil,
+                bannerPrayer: .maghrib,
+                bannerTitle: "Isha Time Has Arrived",
+                upcomingPrayer: .isya
+            ),
+            .maghrib
+        )
+        XCTAssertEqual(
+            PrayerMiniPeekBannerView.resolvedActivePrayer(
+                previewPrayer: nil,
+                bannerPrayer: nil,
+                bannerTitle: "Maghrib Time Has Arrived",
+                upcomingPrayer: .isya
+            ),
+            .maghrib
+        )
+        XCTAssertEqual(
+            PrayerMiniPeekBannerView.resolvedActivePrayer(
+                previewPrayer: nil,
+                bannerPrayer: nil,
+                bannerTitle: "Isha Time Has Arrived",
+                upcomingPrayer: .subuh
+            ),
+            .isya
+        )
+        XCTAssertEqual(
+            PrayerMiniPeekBannerView.resolvedActivePrayer(
+                previewPrayer: nil,
+                bannerPrayer: nil,
+                bannerTitle: "",
+                upcomingPrayer: .isya
+            ),
+            .isya
+        )
     }
 
     func testDayRolloverAllowsSamePrayerToFireAgain() throws {

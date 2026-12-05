@@ -36,20 +36,34 @@ public struct PrayerMiniPeekBannerView: View {
         self.onOpenFull = onOpenFull
     }
 
-    private var activePrayerType: PrayerType {
-        if let preview = manager.previewPrayerType {
+    static func resolvedActivePrayer(
+        previewPrayer: PrayerType?,
+        bannerPrayer: PrayerType?,
+        bannerTitle: String,
+        upcomingPrayer: PrayerType?
+    ) -> PrayerType {
+        if let preview = previewPrayer {
             return preview
         }
-        if let next = manager.upcomingPrayer {
-            return next.prayer
+        if let bannerPrayer {
+            return bannerPrayer
         }
-        let lower = manager.miniPeekBannerTitle.lowercased()
+        let lower = bannerTitle.lowercased()
         for prayer in [PrayerType.subuh, .dzuhur, .ashar, .maghrib, .isya] {
-            if lower.contains(prayer.rawValue) {
+            if lower.contains(prayer.displayName.lowercased()) || lower.contains(prayer.rawValue) {
                 return prayer
             }
         }
-        return .maghrib
+        return upcomingPrayer ?? .maghrib
+    }
+
+    internal var activePrayerType: PrayerType {
+        Self.resolvedActivePrayer(
+            previewPrayer: manager.previewPrayerType,
+            bannerPrayer: manager.miniPeekBannerPrayer,
+            bannerTitle: manager.miniPeekBannerTitle,
+            upcomingPrayer: manager.upcomingPrayer?.prayer
+        )
     }
 
     private var isNightMoon: Bool {
@@ -98,8 +112,8 @@ public struct PrayerMiniPeekBannerView: View {
     }
 
     private var arcProgress: Double {
-        if let preview = manager.previewPrayerType,
-           let idx = prayerSlots.firstIndex(where: { $0.type == preview }) {
+        if let pinned = manager.previewPrayerType ?? manager.miniPeekBannerPrayer,
+           let idx = prayerSlots.firstIndex(where: { $0.type == pinned }) {
             return slotProgress(prayerSlots[idx], index: idx)
         }
         let minH = manager.sunriseHour > 0 ? max(4.0, manager.sunriseHour - 1.2) : 4.5
@@ -110,7 +124,9 @@ public struct PrayerMiniPeekBannerView: View {
 
     private func slotProgress(_ slot: PrayerSlot, index: Int) -> Double {
         if let date = slot.date {
-            let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+            var cal = Calendar(identifier: .gregorian)
+            cal.timeZone = manager.timeZone
+            let comps = cal.dateComponents([.hour, .minute], from: date)
             let hour = Double(comps.hour ?? 0) + Double(comps.minute ?? 0) / 60.0
             let minH = manager.sunriseHour > 0 ? max(4.0, manager.sunriseHour - 1.2) : 4.5
             let maxH = manager.sunsetHour > minH ? max(18.5, manager.sunsetHour + 1.2) : 19.2
@@ -183,7 +199,7 @@ public struct PrayerMiniPeekBannerView: View {
             // Horizon Sun/Moon-Arc + Centered Hero
             ZStack(alignment: .bottom) {
                 pixelSunArc(accent: accent)
-                    .frame(height: 84)
+                    .frame(height: Self.arcCanvasHeight)
 
                 VStack(spacing: 3) {
                     PixelText(
@@ -197,7 +213,7 @@ public struct PrayerMiniPeekBannerView: View {
                         pixelSize: 1.0
                     )
                 }
-                .padding(.bottom, 10)
+                .padding(.bottom, 12)
             }
 
             // Bottom 5-Prayer Baseline
@@ -251,7 +267,7 @@ public struct PrayerMiniPeekBannerView: View {
             // Horizon Sun/Moon-Arc + Centered Hero
             ZStack(alignment: .bottom) {
                 modernSunArc(accent: accent)
-                    .frame(height: 84)
+                    .frame(height: Self.arcCanvasHeight)
 
                 VStack(spacing: 2) {
                     Text("\(activePrayerType.displayName) · \(activePrayerTimeString)")
@@ -265,7 +281,7 @@ public struct PrayerMiniPeekBannerView: View {
                         .foregroundStyle(accent.opacity(0.92))
                         .lineLimit(1)
                 }
-                .padding(.bottom, 10)
+                .padding(.bottom, 12)
             }
 
             // Bottom 5-Prayer Baseline
@@ -294,10 +310,14 @@ public struct PrayerMiniPeekBannerView: View {
 
     // MARK: - Horizon Arc Renderers
 
-    private func arcPoint(t: Double, width: CGFloat, height: CGFloat) -> CGPoint {
+    static let arcCanvasHeight: CGFloat = 90
+    static let arcPeakY: CGFloat = 16
+    static let arcBaseInset: CGFloat = 8
+
+    static func arcPoint(t: Double, width: CGFloat, height: CGFloat) -> CGPoint {
         let padX: CGFloat = 16
-        let baseY = height - 6
-        let peakY: CGFloat = 8
+        let baseY = height - arcBaseInset
+        let peakY = arcPeakY
         let x = padX + CGFloat(t) * max(1, width - padX * 2)
         let y = baseY - CGFloat(sin(t * Double.pi)) * (baseY - peakY)
         return CGPoint(x: x, y: y)
@@ -350,7 +370,7 @@ public struct PrayerMiniPeekBannerView: View {
         return Canvas { ctx, size in
             let w = size.width
             let h = size.height
-            let baseY = h - 6
+            let baseY = h - Self.arcBaseInset
 
             // Horizon baseline
             var baseLine = Path()
@@ -364,13 +384,13 @@ public struct PrayerMiniPeekBannerView: View {
             let segs = 48
             for i in 0...segs {
                 let t = Double(i) / Double(segs)
-                let pt = arcPoint(t: t, width: w, height: h)
+                let pt = Self.arcPoint(t: t, width: w, height: h)
                 if i == 0 { fullArc.move(to: pt) } else { fullArc.addLine(to: pt) }
                 if t <= prog {
                     if i == 0 { pastArc.move(to: pt) } else { pastArc.addLine(to: pt) }
                 }
             }
-            let orb = arcPoint(t: prog, width: w, height: h)
+            let orb = Self.arcPoint(t: prog, width: w, height: h)
             if prog > 0 { pastArc.addLine(to: orb) }
 
             ctx.stroke(fullArc, with: .color(Color.white.opacity(0.16)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
@@ -383,7 +403,7 @@ public struct PrayerMiniPeekBannerView: View {
             // 5 prayer nodes
             for (idx, slot) in prayerSlots.enumerated() {
                 let t = slotProgress(slot, index: idx)
-                let pt = arcPoint(t: t, width: w, height: h)
+                let pt = Self.arcPoint(t: t, width: w, height: h)
                 let isActive = slot.type == activePrayerType
                 let r: CGFloat = isActive ? 3.4 : 2.1
                 let rect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
@@ -399,7 +419,7 @@ public struct PrayerMiniPeekBannerView: View {
             if isHalfSun {
                 let targetIdx = isRise ? 0 : 3
                 let targetT = slotProgress(prayerSlots[targetIdx], index: targetIdx)
-                let sunPt = arcPoint(t: targetT, width: w, height: h)
+                let sunPt = Self.arcPoint(t: targetT, width: w, height: h)
                 let sunX = sunPt.x
                 let sunY = baseY
                 let sunCol = isRise ? Color(red: 0.99, green: 0.90, blue: 0.54) : Color(red: 0.98, green: 0.57, blue: 0.24)
@@ -456,7 +476,7 @@ public struct PrayerMiniPeekBannerView: View {
         return Canvas { ctx, size in
             let w = size.width
             let h = size.height
-            let baseY = h - 6
+            let baseY = h - Self.arcBaseInset
             let padX: CGFloat = 16
             let step: CGFloat = 2
 
@@ -468,7 +488,7 @@ public struct PrayerMiniPeekBannerView: View {
             var x = padX
             while x <= w - padX {
                 let t = Double((x - padX) / max(1, w - padX * 2))
-                let rawPt = arcPoint(t: t, width: w, height: h)
+                let rawPt = Self.arcPoint(t: t, width: w, height: h)
                 let gy = (rawPt.y / step).rounded() * step
                 let col = t <= prog ? accent : Color.white.opacity(0.16)
 
@@ -488,7 +508,7 @@ public struct PrayerMiniPeekBannerView: View {
             // 5 pixel prayer nodes
             for (idx, slot) in prayerSlots.enumerated() {
                 let t = slotProgress(slot, index: idx)
-                let pt = arcPoint(t: t, width: w, height: h)
+                let pt = Self.arcPoint(t: t, width: w, height: h)
                 let nx = (pt.x / 2).rounded() * 2
                 let ny = (pt.y / 2).rounded() * 2
                 let isActive = slot.type == activePrayerType
@@ -507,7 +527,7 @@ public struct PrayerMiniPeekBannerView: View {
             if isHalfSun {
                 let targetIdx = isRise ? 0 : 3
                 let targetT = slotProgress(prayerSlots[targetIdx], index: targetIdx)
-                let sunPt = arcPoint(t: targetT, width: w, height: h)
+                let sunPt = Self.arcPoint(t: targetT, width: w, height: h)
                 let sunX = (sunPt.x / 2).rounded() * 2
                 let sunCol = isRise ? Color(red: 0.99, green: 0.90, blue: 0.54) : Color(red: 0.98, green: 0.57, blue: 0.24)
                 let seaCol = isRise ? Color(red: 0.22, green: 0.74, blue: 0.97) : Color(red: 0.98, green: 0.57, blue: 0.24)
@@ -525,7 +545,7 @@ public struct PrayerMiniPeekBannerView: View {
                 ctx.fill(Path(CGRect(x: sunX - 8, y: baseY + 2, width: 16, height: 2)), with: .color(seaCol.opacity(0.55)))
                 ctx.fill(Path(CGRect(x: sunX - 5, y: baseY + 5, width: 10, height: 2)), with: .color(seaCol.opacity(0.32)))
             } else {
-                let orb = arcPoint(t: prog, width: w, height: h)
+                let orb = Self.arcPoint(t: prog, width: w, height: h)
                 let sx = (orb.x / 2).rounded() * 2
                 let sy = (orb.y / 2).rounded() * 2
                 ctx.fill(Path(CGRect(x: sx - 13, y: sy - 13, width: 26, height: 26)), with: .color(Color.black.opacity(0.72)))

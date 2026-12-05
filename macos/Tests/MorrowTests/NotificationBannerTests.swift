@@ -125,13 +125,59 @@ final class NotificationBannerTests: XCTestCase {
 
     func testTriggerTestBannerSetsAndDismissClearsPreviewPrayerType() {
         let manager = PrayerTimeManager.shared
+        defer { manager.dismissMiniPeekBanner() }
+
         manager.triggerTestBanner(prayer: .subuh)
         XCTAssertTrue(manager.showMiniPeekBanner)
         XCTAssertEqual(manager.previewPrayerType, .subuh)
+        XCTAssertEqual(manager.miniPeekBannerPrayer, .subuh)
 
         manager.dismissMiniPeekBanner()
         XCTAssertFalse(manager.showMiniPeekBanner)
         XCTAssertNil(manager.previewPrayerType)
+        XCTAssertNil(manager.miniPeekBannerPrayer)
+
+        manager.triggerTestBanner()
+        XCTAssertTrue(manager.showMiniPeekBanner)
+        XCTAssertNil(manager.previewPrayerType)
+        XCTAssertEqual(manager.miniPeekBannerPrayer, .maghrib)
+    }
+
+    func testPrayerArcApexAndBaselineClearMoonAndSunBoundsInBothThemes() throws {
+        let apex = PrayerMiniPeekBannerView.arcPoint(
+            t: 0.5,
+            width: 460,
+            height: PrayerMiniPeekBannerView.arcCanvasHeight
+        )
+        XCTAssertGreaterThanOrEqual(apex.y, 14.0, "Apex orb must clear 14pt halo, 13pt pixel backdrop, and 12pt pixel moon")
+
+        let baseY = PrayerMiniPeekBannerView.arcCanvasHeight - PrayerMiniPeekBannerView.arcBaseInset
+        XCTAssertLessThanOrEqual(baseY + 7.0, PrayerMiniPeekBannerView.arcCanvasHeight, "Bottom ripple must stay inside canvas bounds")
+
+        let defaults = UserDefaults.standard
+        let previousTheme = defaults.string(forKey: SettingsKey.islandUITheme)
+        let manager = PrayerTimeManager.shared
+        defer {
+            manager.dismissMiniPeekBanner()
+            if let previousTheme {
+                defaults.set(previousTheme, forKey: SettingsKey.islandUITheme)
+            } else {
+                defaults.removeObject(forKey: SettingsKey.islandUITheme)
+            }
+        }
+
+        manager.triggerTestBanner(prayer: .isya)
+        for theme in [IslandUITheme.modern.rawValue, IslandUITheme.pixel.rawValue] {
+            defaults.set(theme, forKey: SettingsKey.islandUITheme)
+            let banner = PrayerMiniPeekBannerView(manager: manager, displayMode: .notch) {}
+                .frame(width: 460)
+            let image = try OffscreenRender.hosted(
+                banner,
+                size: CGSize(width: 460, height: 155),
+                passes: 2
+            )
+            XCTAssertGreaterThan(image.width, 0, "\(theme) Isha banner must render")
+        }
     }
 
     func testChargingAndPrayerBannersRenderInModernAndPixelThemes() {

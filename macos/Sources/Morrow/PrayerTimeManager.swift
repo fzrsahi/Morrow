@@ -82,6 +82,7 @@ public final class PrayerTimeManager: ObservableObject {
     @Published public var showMiniPeekBanner: Bool = false
     @Published public private(set) var miniPeekBannerTitle: String = ""
     @Published public private(set) var miniPeekBannerSubtitle: String = ""
+    @Published public private(set) var miniPeekBannerPrayer: PrayerType? = nil
     @Published public private(set) var testWingPrayer: PrayerType? = nil
     @Published public private(set) var testWingThinking: Bool = false
     public var simulatedDate: Date? = nil
@@ -196,7 +197,7 @@ public final class PrayerTimeManager: ObservableObject {
     private var lastCalculatedDay: YearMonthDay?
     private let locationService = PrayerLocationService.shared
     private var triggeredAlerts = Set<String>()
-    private var pendingBanner: (title: String, subtitle: String)? = nil
+    private var pendingBanner: (title: String, subtitle: String, prayer: PrayerType?)? = nil
     private var bannerDismissTask: Task<Void, Never>? = nil
 
     private let gregorianDateFormatter: DateFormatter = {
@@ -492,6 +493,7 @@ public final class PrayerTimeManager: ObservableObject {
         bannerDismissTask = nil
         bannerTimer.cancel()
         previewPrayerType = nil
+        miniPeekBannerPrayer = nil
         withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
             self.showMiniPeekBanner = false
         }
@@ -530,7 +532,7 @@ public final class PrayerTimeManager: ObservableObject {
                 triggeredAlerts.insert(key)
                 let title = "\(item.prayer.displayName) Time Has Arrived"
                 let subtitle = "\(currentTimeString) · \(locationService.displayName)"
-                enqueueOrPresentBanner(title: title, subtitle: subtitle, appState: appState)
+                enqueueOrPresentBanner(title: title, subtitle: subtitle, prayer: item.prayer, appState: appState)
             }
         }
 
@@ -551,12 +553,12 @@ public final class PrayerTimeManager: ObservableObject {
         return false
     }
 
-    private func enqueueOrPresentBanner(title: String, subtitle: String, appState: AppState?) {
+    private func enqueueOrPresentBanner(title: String, subtitle: String, prayer: PrayerType? = nil, appState: AppState?) {
         if isAgentBusy(appState: appState) {
             // Agent-Aware Suppression: hold in queue
-            pendingBanner = (title, subtitle)
+            pendingBanner = (title, subtitle, prayer)
         } else {
-            presentBanner(title: title, subtitle: subtitle)
+            presentBanner(title: title, subtitle: subtitle, prayer: prayer)
         }
     }
 
@@ -564,12 +566,12 @@ public final class PrayerTimeManager: ObservableObject {
         guard let pending = pendingBanner else { return }
         if !isAgentBusy(appState: appState) {
             pendingBanner = nil
-            presentBanner(title: pending.title, subtitle: pending.subtitle)
+            presentBanner(title: pending.title, subtitle: pending.subtitle, prayer: pending.prayer)
         }
     }
 
-    func queueBannerForTesting(title: String, subtitle: String, appState: AppState?) {
-        enqueueOrPresentBanner(title: title, subtitle: subtitle, appState: appState)
+    func queueBannerForTesting(title: String, subtitle: String, prayer: PrayerType? = nil, appState: AppState?) {
+        enqueueOrPresentBanner(title: title, subtitle: subtitle, prayer: prayer, appState: appState)
     }
 
     public func triggerTestBanner(prayer: PrayerType? = nil) {
@@ -577,6 +579,7 @@ public final class PrayerTimeManager: ObservableObject {
         presentBanner(
             title: "WAKTU \(target.displayName.uppercased()) TIBA",
             subtitle: "Saatnya Menunaikan Ibadah Salat \(target.displayName)",
+            prayer: target,
             previewPrayer: prayer
         )
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .default)
@@ -612,9 +615,10 @@ public final class PrayerTimeManager: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10.0, execute: item)
     }
 
-    private func presentBanner(title: String, subtitle: String, previewPrayer: PrayerType? = nil) {
+    private func presentBanner(title: String, subtitle: String, prayer: PrayerType? = nil, previewPrayer: PrayerType? = nil) {
         SystemMonitorManager.shared.dismissChargingBanner()
         previewPrayerType = previewPrayer
+        miniPeekBannerPrayer = previewPrayer ?? prayer
         if let appState, appState.surface.isExpanded {
             appState.surface = .collapsed
         }
