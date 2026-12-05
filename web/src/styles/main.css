@@ -394,7 +394,43 @@ html[data-theme="pixel"] .notch-links a[aria-current="location"] {
 }
 
 html[data-theme="pixel"] .theme-toggle {
-  border-color: color-mix(in srgb, var(--accent) 60%, #ffffff);
+  border: 0;
+  border-radius: 0;
+  font-family: var(--font-pixel);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  clip-path: polygon(
+    2px 0,
+    calc(100% - 2px) 0,
+    calc(100% - 2px) 2px,
+    100% 2px,
+    100% calc(100% - 2px),
+    calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 2px) 100%,
+    2px 100%,
+    2px calc(100% - 2px),
+    0 calc(100% - 2px),
+    0 2px,
+    2px 2px
+  );
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.45),
+    inset -2px -2px 0 rgba(0, 72, 60, 0.55);
+}
+
+html[data-theme="pixel"] .theme-toggle:hover {
+  background: #22f3d2;
+  filter: none;
+}
+
+html[data-theme="pixel"] .theme-toggle:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset -2px -2px 0 rgba(255, 255, 255, 0.35),
+    inset 2px 2px 0 rgba(0, 72, 60, 0.65);
 }
 
 html[data-theme="modern"] .theme-toggle {
@@ -1600,6 +1636,10 @@ html[data-theme="pixel"] .install-box h2 {
     padding: 0 10px;
     font-size: 11px;
     gap: 6px;
+  }
+
+  html[data-theme="pixel"] .theme-toggle {
+    font-size: 9.5px;
   }
 
   .menu-label {
