@@ -282,7 +282,11 @@ def fmt(v):
 
 def env_mismatch(env, base_env):
     reasons = []
-    for key, label in (("macModel", "Mac model"), ("macOS", "macOS"), ("players", "running players/browsers")):
+    # `players` is recorded in the environment but not compared: every
+    # scenario pins music and mail off, so a running Spotify or Chrome cannot
+    # reach the measurement. Comparing it skipped regressions on any Mac with
+    # a browser open.
+    for key, label in (("macModel", "Mac model"), ("macOS", "macOS")):
         if base_env.get(key) != env.get(key):
             reasons.append("%s %s ≠ baseline %s" % (label, env.get(key), base_env.get(key)))
     return reasons
