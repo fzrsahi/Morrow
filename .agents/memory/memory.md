@@ -17,6 +17,8 @@ This folder replaces the old implementation plans and progress boards. Those doc
 | [2026-11-30.md](2026-11-30.md) | Menu bar Appearance tile icon redesign (#501): Issue #501 replaced the generic `square.grid.3x3.fill` and `sparkles` SF Symbols on the Appearance quick-control tile in `StatusMenuPopoverView` with … |
 | [2026-12-01.md](2026-12-01.md) | Merged batch: install docs, Windows diagnostics, agent layout, website iteration two |
 | [2026-12-05.md](2026-12-05.md) | Prayer entry banner arrived-prayer resolution and arc apex clipping (#559): Issue #559 stored the arrived `PrayerType` on `PrayerTimeManager.miniPeekBannerPrayer` (and `pendingBanner`) so … |
+| [2026-12-01.md](2026-12-01.md) | Merged batch: install docs, Windows diagnostics, agent layout, website iteration two: Replaced the legacy yellow-eyes navbar icon, favicon, and `web/public/assets/logo.svg` with Morrow's dual-mode … |
+| [2026-12-03.md](2026-12-03.md) | DMG installer redesign and Modern Tomo icons (#557): Issue #557 added build-time DMG background and Modern Tomo volume/app icon generation (`generate-dmg-assets.swift`), wired … |
 
 <!-- END GENERATED INDEX -->
 

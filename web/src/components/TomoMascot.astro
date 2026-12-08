@@ -1,0 +1,107 @@
+---
+interface Props {
+  idPrefix: string;
+  size?: number;
+}
+
+const { idPrefix, size = 26 } = Astro.props;
+const shellId = `${idPrefix}-shell`;
+const screenId = `${idPrefix}-screen`;
+---
+
+<span class="tomo-mascot" style={`width:${size}px;height:${size}px`}>
+  <svg
+    class="tomo-svg tomo-svg--modern"
+    viewBox="0 0 64 64"
+    width={size}
+    height={size}
+    aria-hidden="true"
+  >
+    <defs>
+      <linearGradient id={shellId} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#F1F5F9" />
+        <stop offset="65%" stop-color="#CBD5E1" />
+        <stop offset="100%" stop-color="#94A3F8" />
+      </linearGradient>
+      <linearGradient id={screenId} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#080B14" />
+        <stop offset="100%" stop-color="#12182C" />
+      </linearGradient>
+    </defs>
+
+    <rect x="5" y="24" width="5" height="14" rx="2.5" fill="#6C7BFF" />
+    <rect x="54" y="24" width="5" height="14" rx="2.5" fill="#6C7BFF" />
+
+    <rect x="9" y="8" width="46" height="48" rx="12" fill={`url(#${shellId})`} />
+    <circle class="tomo-led" cx="32" cy="13" r="2.2" fill="#FFE29A" />
+
+    <rect
+      x="15"
+      y="18"
+      width="34"
+      height="25"
+      rx="7.5"
+      fill={`url(#${screenId})`}
+      stroke="#7DD3FC"
+      stroke-opacity="0.45"
+      stroke-width="0.9"
+    />
+
+    <g
+      fill="none"
+      stroke="#A5ECFF"
+      stroke-width="2.4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <g class="tomo-eyes">
+        <path d="M 21 30.5 Q 24.5 25.5 28 30.5" />
+        <path d="M 36 30.5 Q 39.5 25.5 43 30.5" />
+      </g>
+      <path d="M 27 36 Q 32 40 37 36" />
+    </g>
+
+    <circle cx="26" cy="49.5" r="1.5" fill="#6C7BFF" opacity="0.65" />
+    <circle cx="32" cy="49.5" r="1.5" fill="#6C7BFF" opacity="0.65" />
+    <circle cx="38" cy="49.5" r="1.5" fill="#6C7BFF" opacity="0.65" />
+  </svg>
+
+  <svg
+    class="tomo-svg tomo-svg--pixel"
+    viewBox="0 0 20 20"
+    width={size}
+    height={size}
+    shape-rendering="crispEdges"
+    aria-hidden="true"
+  >
+    <rect x="1" y="8" width="2" height="4" fill="#5264E8" />
+    <rect x="17" y="8" width="2" height="4" fill="#5264E8" />
+
+    <rect x="4" y="3" width="12" height="1" fill="#FFFFFF" />
+    <rect x="3" y="4" width="14" height="12" fill="#E2E8F0" />
+    <rect x="4" y="16" width="12" height="1" fill="#94A3B8" />
+    <rect x="3" y="4" width="1" height="12" fill="#94A3B8" />
+    <rect x="16" y="4" width="1" height="12" fill="#94A3B8" />
+
+    <rect class="tomo-led" x="9" y="4" width="2" height="1" fill="#FFE29A" />
+    <rect x="5" y="6" width="10" height="7" fill="#080B14" />
+
+    <g fill="#9BE9F5">
+      <g class="tomo-eyes">
+        <rect x="6" y="9" width="1" height="1" />
+        <rect x="7" y="8" width="1" height="1" />
+        <rect x="8" y="9" width="1" height="1" />
+        <rect x="11" y="9" width="1" height="1" />
+        <rect x="12" y="8" width="1" height="1" />
+        <rect x="13" y="9" width="1" height="1" />
+      </g>
+      <rect x="8" y="11" width="1" height="1" />
+      <rect x="9" y="12" width="2" height="1" />
+      <rect x="11" y="11" width="1" height="1" />
+    </g>
+
+    <rect x="6" y="14" width="2" height="1" fill="#5264E8" />
+    <rect x="9" y="14" width="2" height="1" fill="#5264E8" />
+    <rect x="12" y="14" width="2" height="1" fill="#5264E8" />
+  </svg>
+</span>

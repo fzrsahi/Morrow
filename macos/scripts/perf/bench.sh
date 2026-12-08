@@ -106,19 +106,32 @@ done
 pinned_defaults() {
   local prayer="<false/>"
   [[ "$1" == "idle-prayer" ]] && prayer="<true/>"
+  # Real players running on the Mac must not leak into a scenario: an idle
+  # island with Spotify playing is not idle, and every probe and music frame
+  # would be counted against a target for a still Mac. The `music` scenario
+  # simulates its own track, so it keeps the feature on.
+  local music="<false/>"
+  [[ "$1" == "music" ]] && music="<true/>"
+  # Mail integration probes Mail.app every 5 s when the user has it on, and
+  # that probe produced every idle layout pass measured on a real Mac. A
+  # scenario is the island on a still machine, not the developer's inbox.
+  local mail="<false/>"
   printf '%s\n' \
     -prayerEnabled "$prayer" \
     -prayerLocationMode manual \
     -prayerManualCityId jakarta \
     -detectSpotifyWebInBrowsers "<true/>" \
+    -musicEnabled "$music" \
+    -mailIntegrationEnabled "$mail" \
     -esp32BridgeEnabled "<false/>" \
     -appleCompanionEnabled "<false/>" \
     -hideWhenNoSession "<false/>" \
     -soundEnabled "<false/>"
 }
 
-# Players and browsers NowPlaying would probe; part of the environment because
-# each running one costs an AppleScript per poll.
+# Players and browsers NowPlaying would probe. Recorded for context, not
+# compared: `music` is pinned per scenario, so a running player cannot take
+# part in an idle run and must not invalidate the comparison (see compare.py).
 #
 # `lsappinfo list` (running apps), not `lsappinfo find bundleid=` (registered
 # apps): `find` also answers for an app that is installed but not running, which
@@ -208,7 +221,10 @@ if [[ "$KEEP_INSTALLED" == 0 ]]; then
   while read -r pid; do
     [[ -n "$pid" ]] || continue
     exe="$(ps -o comm= -p "$pid" 2>/dev/null || true)"
-    [[ "$exe" == *.app/Contents/MacOS/CodeIsland ]] && RELAUNCH+=("${exe%/Contents/MacOS/CodeIsland}")
+    case "$exe" in
+      *.app/Contents/MacOS/Morrow) RELAUNCH+=("${exe%/Contents/MacOS/Morrow}") ;;
+      *.app/Contents/MacOS/CodeIsland) RELAUNCH+=("${exe%/Contents/MacOS/CodeIsland}") ;;
+    esac
   done < <((pgrep -x Morrow || pgrep -x CodeIsland) || true)
   if [[ ${#RELAUNCH[@]} -gt 0 ]]; then
     log "Quitting the running CodeIsland (relaunched at the end; --keep-installed skips this)"
@@ -286,7 +302,7 @@ launch() {  # launch <scenario> <run dir>
   env MORROW_ISOLATED=1 CODEISLAND_ISOLATED=1 \
   MORROW_LAUNCHER_PID="$$" CODEISLAND_LAUNCHER_PID="$$" \
   MORROW_SOCKET_PATH="/tmp/morrow-bench-$$.sock" CODEISLAND_SOCKET_PATH="/tmp/codeisland-bench-$$.sock" \
-  MORROW_PERF_COUNTERS="$dir/counters.json" \
+  MORROW_PERF_COUNTERS="$dir/counters.json" CODEISLAND_PERF_COUNTERS="$dir/counters.json" \
   "${extra_env[@]+"${extra_env[@]}"}" \
     "$EXE" "${args[@]}" "${pinned[@]}" >"$dir/app.log" 2>&1 &
   BENCH_PID=$!
