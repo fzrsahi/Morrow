@@ -408,21 +408,162 @@ wipeRange?.addEventListener('input', () => {
   if (wipeValue) wipeValue.textContent = `${wipeRange.value}%`;
 });
 
-// Install command copy.
-const copyButton = document.getElementById('copy-install');
-const installCommand = document.getElementById('install-cmd');
-copyButton?.addEventListener('click', async () => {
-  if (!installCommand) return;
-  try {
-    await navigator.clipboard.writeText(installCommand.textContent?.trim() ?? '');
-    copyButton.textContent = 'Copied';
-    window.setTimeout(() => {
-      copyButton.textContent = 'Copy';
-    }, 1600);
-  } catch {
-    copyButton.textContent = 'Select & copy';
+// Download Hub: platform tabs, copyable commands, and live GitHub Release sync.
+type DownloadTabId = 'macos' | 'windows' | 'linux';
+const downloadTabs = [...document.querySelectorAll<HTMLButtonElement>('[data-dl-tab]')];
+const downloadPanels = [...document.querySelectorAll<HTMLElement>('[data-dl-panel]')];
+
+function selectDownloadTab(id: DownloadTabId, moveFocus = false) {
+  for (const tab of downloadTabs) {
+    const active = tab.dataset.dlTab === id;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    if (active && moveFocus) tab.focus();
   }
-});
+  for (const panel of downloadPanels) {
+    panel.hidden = panel.dataset.dlPanel !== id;
+  }
+}
+
+for (const tab of downloadTabs) {
+  tab.addEventListener('click', () => {
+    const id = tab.dataset.dlTab as DownloadTabId | undefined;
+    if (id) selectDownloadTab(id);
+  });
+
+  tab.addEventListener('keydown', (event) => {
+    const index = downloadTabs.indexOf(tab);
+    if (index === -1) return;
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % downloadTabs.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + downloadTabs.length) % downloadTabs.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = downloadTabs.length - 1;
+    if (nextIndex === -1) return;
+    event.preventDefault();
+    const targetId = downloadTabs[nextIndex].dataset.dlTab as DownloadTabId | undefined;
+    if (targetId) selectDownloadTab(targetId, true);
+  });
+}
+
+for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-select-download]')) {
+  link.addEventListener('click', () => {
+    const target = link.dataset.selectDownload as DownloadTabId | undefined;
+    if (target) selectDownloadTab(target);
+  });
+}
+
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-target]')) {
+  button.addEventListener('click', async () => {
+    const targetId = button.dataset.copyTarget;
+    const code = targetId ? document.getElementById(targetId) : null;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code.textContent?.trim() ?? '');
+      button.textContent = 'Copied';
+      window.setTimeout(() => {
+        button.textContent = 'Copy';
+      }, 1600);
+    } catch {
+      button.textContent = 'Select & copy';
+    }
+  });
+}
+
+interface GitHubReleaseAsset {
+  name: string;
+  size: number;
+  browser_download_url: string;
+}
+
+interface GitHubRelease {
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+  html_url: string;
+  published_at: string;
+  assets: GitHubReleaseAsset[];
+}
+
+function formatMegabytes(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function syncLatestRelease() {
+  const statusEl = document.getElementById('dl-release-status');
+  if (!statusEl) return;
+
+  statusEl.textContent = 'Checking GitHub Releases for newer builds...';
+
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const response = await fetch(
+      'https://api.github.com/repos/fzrsahi/Morrow/releases?per_page=10',
+      {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller.signal,
+      }
+    );
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const releases = (await response.json()) as GitHubRelease[];
+
+    const macRelease = releases.find(
+      (r) => !r.draft && !r.prerelease && r.assets.some((a) => a.name.toLowerCase().endsWith('.dmg'))
+    );
+    if (macRelease) {
+      const dmg = macRelease.assets.find((a) => a.name.toLowerCase().endsWith('.dmg'));
+      const sums = macRelease.assets.find((a) => a.name === 'SHA256SUMS.txt');
+      const macBtn = document.getElementById('dl-macos-btn') as HTMLAnchorElement | null;
+      const macNotes = document.getElementById('dl-macos-notes') as HTMLAnchorElement | null;
+      const macSha = document.getElementById('dl-macos-sha') as HTMLAnchorElement | null;
+      const verEl = document.querySelector<HTMLElement>('[data-dl-version]');
+      const sizeEl = document.querySelector<HTMLElement>('[data-dl-size]');
+
+      if (dmg && macBtn) macBtn.href = dmg.browser_download_url;
+      if (macNotes) macNotes.href = macRelease.html_url;
+      if (sums && macSha) macSha.href = sums.browser_download_url;
+      if (verEl) verEl.textContent = macRelease.tag_name;
+      if (dmg && sizeEl) sizeEl.textContent = formatMegabytes(dmg.size);
+
+      const date = macRelease.published_at.slice(0, 10);
+      statusEl.textContent = `Synced with GitHub Releases (${macRelease.tag_name}, ${date}).`;
+    } else {
+      statusEl.textContent = 'Using direct GitHub Releases link.';
+    }
+
+    const winRelease = releases.find(
+      (r) =>
+        !r.draft &&
+        r.prerelease &&
+        r.assets.some((a) => /-win-.*\.zip$/i.test(a.name) || a.name.toLowerCase().endsWith('.exe'))
+    );
+    if (winRelease) {
+      const winAsset = winRelease.assets.find(
+        (a) => /-win-.*\.zip$/i.test(a.name) || a.name.toLowerCase().endsWith('.exe')
+      );
+      const winSums = winRelease.assets.find((a) => a.name === 'SHA256SUMS.txt');
+      const winBtn = document.getElementById('dl-win-btn') as HTMLAnchorElement | null;
+      const winNotes = document.getElementById('dl-win-notes') as HTMLAnchorElement | null;
+      const winSha = document.getElementById('dl-win-sha') as HTMLAnchorElement | null;
+      const winMeta = document.getElementById('dl-win-meta');
+
+      if (winAsset && winBtn) winBtn.href = winAsset.browser_download_url;
+      if (winNotes) winNotes.href = winRelease.html_url;
+      if (winSums && winSha) winSha.href = winSums.browser_download_url;
+      if (winAsset && winMeta) {
+        winMeta.textContent = `${winRelease.tag_name} · Windows 10/11 (x64) · ${formatMegabytes(winAsset.size)} · Unsigned portable`;
+      }
+    }
+  } catch {
+    statusEl.textContent = 'Using direct GitHub Releases link (live check unavailable).';
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+void syncLatestRelease();
 
 // Section reveals. The head script only adds .reveal-ready when this API
 // exists, so content can never be left hidden by a failed reveal script.

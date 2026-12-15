@@ -2,6 +2,7 @@
 import '../styles/main.css';
 import TomoMascot from '../components/TomoMascot.astro';
 import {
+  DOWNLOAD_INFO,
   FEATURE_SHOTS,
   MASCOTS,
   MORE_CLIS,
@@ -90,7 +91,7 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
         <a href="#surfaces">Surfaces</a>
         <a href="#features">Features</a>
         <a href="#agents">Agents</a>
-        <a href="#install">Install</a>
+        <a href="#install">Download</a>
       </nav>
 
       <button class="notch-menu-btn" id="notch-menu-toggle" type="button" aria-expanded="false" aria-controls="notch-links">
@@ -132,7 +133,7 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
             Watch Claude Code, Codex, Gemini CLI, and Cursor live beneath your MacBook camera cutout. Approve tool calls, browse Git commits, and follow synced lyrics in 8-bit Pixel or Modern Clean.
           </p>
           <div class="hero-actions">
-            <a class="btn btn--primary" href="#install">Install on macOS</a>
+            <a class="btn btn--primary" href="#install">Download for macOS</a>
             <a class="btn btn--ghost" href="#features">Explore 8 surfaces</a>
           </div>
         </div>
@@ -437,6 +438,7 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
             <a
               class="platform-link"
               href={row.actionHref}
+              data-select-download={row.downloadTab}
               target={row.actionHref.startsWith('http') ? '_blank' : undefined}
               rel={row.actionHref.startsWith('http') ? 'noopener noreferrer' : undefined}
             >
@@ -447,27 +449,271 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
       </div>
     </section>
 
-    <!-- Honest Install CTA -->
+    <!-- Multi-Platform Download Hub -->
     <section class="section wrap" id="install" data-reveal>
       <div class="install-box">
-        <div>
-          <h2>Install Morrow</h2>
-          <p>
-            macOS ships a signed and notarized DMG: download it from the latest release, drag <code>Morrow.app</code> into Applications, and launch. Windows is an unsigned beta installer and Linux is a source build on X11; both are experimental.
-          </p>
-          <div class="install-bar">
-            <code id="install-cmd">git clone https://github.com/fzrsahi/Morrow.git &amp;&amp; cd Morrow &amp;&amp; ./scripts/ci/verify-local.sh</code>
-            <button type="button" class="copy-btn" id="copy-install">Copy</button>
+        <div class="download-head">
+          <div>
+            <h2>Download Morrow</h2>
+            <p class="download-lead">
+              Prebuilt macOS DMG ready to drag into Applications. Windows beta and Linux source instructions are one tab away.
+            </p>
           </div>
-          <p class="install-note">That command is the Linux source checkout and verification step. Windows and Linux host gates are still pending.</p>
+          <div class="download-tabs" role="tablist" aria-label="Choose operating system">
+            <button
+              type="button"
+              role="tab"
+              class="download-tab"
+              id="dl-tab-macos"
+              aria-controls="dl-panel-macos"
+              aria-selected="true"
+              tabindex="0"
+              data-dl-tab="macos"
+            >
+              macOS
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="download-tab"
+              id="dl-tab-windows"
+              aria-controls="dl-panel-windows"
+              aria-selected="false"
+              tabindex="-1"
+              data-dl-tab="windows"
+            >
+              Windows <span class="tab-tag">Beta</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="download-tab"
+              id="dl-tab-linux"
+              aria-controls="dl-panel-linux"
+              aria-selected="false"
+              tabindex="-1"
+              data-dl-tab="linux"
+            >
+              Linux <span class="tab-tag">Source</span>
+            </button>
+          </div>
         </div>
-        <div class="install-links">
-          <a class="btn btn--primary" href="https://github.com/fzrsahi/Morrow#installation" target="_blank" rel="noopener noreferrer">
-            Read install docs
-          </a>
-          <a class="btn btn--ghost" href="https://github.com/fzrsahi/Morrow" target="_blank" rel="noopener noreferrer">
-            Browse GitHub repo
-          </a>
+
+        <div
+          class="download-panel"
+          role="tabpanel"
+          id="dl-panel-macos"
+          aria-labelledby="dl-tab-macos"
+          data-dl-panel="macos"
+        >
+          <div class="download-grid">
+            <div class="download-primary">
+              <a
+                class="btn btn--primary btn--download"
+                id="dl-macos-btn"
+                href={DOWNLOAD_INFO.macos.dmgUrl}
+                download
+              >
+                <svg class="btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 2.25v7.5m0 0L4.75 6.5M8 9.75l3.25-3.25M2.75 12.75h10.5"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>Download Morrow.dmg</span>
+              </a>
+
+              <dl class="download-meta" id="dl-macos-meta">
+                <div class="download-spec">
+                  <dt>Release</dt>
+                  <dd data-dl-version>{DOWNLOAD_INFO.macos.tag}</dd>
+                </div>
+                <div class="download-spec">
+                  <dt>Arch</dt>
+                  <dd>{DOWNLOAD_INFO.macos.arch}</dd>
+                </div>
+                <div class="download-spec">
+                  <dt>System</dt>
+                  <dd>{DOWNLOAD_INFO.macos.minOs}</dd>
+                </div>
+                <div class="download-spec">
+                  <dt>Size</dt>
+                  <dd data-dl-size>{DOWNLOAD_INFO.macos.sizeLabel}</dd>
+                </div>
+              </dl>
+
+              <p class="download-status" id="dl-release-status" role="status" aria-live="polite">
+                Direct download from GitHub Releases ({DOWNLOAD_INFO.macos.tag}).
+              </p>
+
+              <div class="download-sublinks">
+                <a
+                  id="dl-macos-notes"
+                  href={DOWNLOAD_INFO.macos.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Release notes
+                </a>
+                <a
+                  id="dl-macos-sha"
+                  href={DOWNLOAD_INFO.macos.checksumsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  SHA-256 checksums
+                </a>
+                <a
+                  href={DOWNLOAD_INFO.releasesPageUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  All releases
+                </a>
+              </div>
+            </div>
+
+            <div class="download-steps">
+              <ol class="install-steps">
+                <li>
+                  <span class="step-num">01</span>
+                  <span>Open <code>Morrow.dmg</code> and drag <code>Morrow.app</code> into <code>Applications</code>.</span>
+                </li>
+                <li>
+                  <span class="step-num">02</span>
+                  <span>Launch Morrow. Hooks are detected and wired automatically for your coding CLIs.</span>
+                </li>
+              </ol>
+
+              <details class="gatekeeper-box">
+                <summary>First launch on an ad-hoc signed build</summary>
+                <div class="gatekeeper-body">
+                  <p>
+                    This DMG is ad-hoc signed while Developer ID notarization is pending. If macOS blocks the first launch, clear quarantine once:
+                  </p>
+                  <div class="install-bar install-bar--compact">
+                    <code id="gatekeeper-cmd">{DOWNLOAD_INFO.macos.gatekeeperCmd}</code>
+                    <button type="button" class="copy-btn" data-copy-target="gatekeeper-cmd">Copy</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="download-panel"
+          role="tabpanel"
+          id="dl-panel-windows"
+          aria-labelledby="dl-tab-windows"
+          data-dl-panel="windows"
+          hidden
+        >
+          <div class="download-grid">
+            <div class="download-primary">
+              <a
+                class="btn btn--primary btn--download"
+                id="dl-win-btn"
+                href={DOWNLOAD_INFO.windows.downloadUrl}
+                download
+              >
+                <svg class="btn-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 2.25v7.5m0 0L4.75 6.5M8 9.75l3.25-3.25M2.75 12.75h10.5"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>Download Windows Beta (.zip)</span>
+              </a>
+
+              <p class="download-meta-line" id="dl-win-meta">
+                {DOWNLOAD_INFO.windows.tag} · {DOWNLOAD_INFO.windows.arch} · {DOWNLOAD_INFO.windows.sizeLabel} · Unsigned portable
+              </p>
+
+              <div class="download-sublinks">
+                <a
+                  id="dl-win-sha"
+                  href={DOWNLOAD_INFO.windows.checksumsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  SHA-256 checksums
+                </a>
+                <a
+                  id="dl-win-notes"
+                  href={DOWNLOAD_INFO.windows.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Release notes
+                </a>
+                <a
+                  href={DOWNLOAD_INFO.windows.guideUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Windows beta guide
+                </a>
+              </div>
+            </div>
+
+            <div class="download-steps">
+              <p class="download-panel-desc">
+                Experimental unsigned portable ZIP for Windows 10 and 11 (x64). Requires WebView2 Runtime, and desktop verification gates are still open.
+              </p>
+              <ol class="install-steps">
+                <li>
+                  <span class="step-num">01</span>
+                  <span>Extract <code>morrow-app.exe</code> and <code>morrow-bridge.exe</code> side by side in one folder.</span>
+                </li>
+                <li>
+                  <span class="step-num">02</span>
+                  <span>On SmartScreen, choose More info, then Run anyway.</span>
+                </li>
+              </ol>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="download-panel"
+          role="tabpanel"
+          id="dl-panel-linux"
+          aria-labelledby="dl-tab-linux"
+          data-dl-panel="linux"
+          hidden
+        >
+          <div class="download-secondary-stack">
+            <p class="download-panel-desc">
+              Experimental X11 port built with Tauri v2, Svelte 5, and Rust 1.98. No prebuilt package is published yet, so build from source.
+            </p>
+            <div class="install-bar">
+              <code id="linux-build-cmd">{DOWNLOAD_INFO.linux.buildCmd}</code>
+              <button type="button" class="copy-btn" data-copy-target="linux-build-cmd">Copy</button>
+            </div>
+            <div class="download-sublinks">
+              <a
+                href={DOWNLOAD_INFO.linux.guideUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Linux &amp; Windows build guide
+              </a>
+              <a
+                href="https://github.com/fzrsahi/Morrow"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Browse GitHub repo
+              </a>
+            </div>
+          </div>
         </div>
       </div>
     </section>
