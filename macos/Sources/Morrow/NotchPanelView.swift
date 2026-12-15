@@ -5430,7 +5430,18 @@ private struct NotchCardTag: View {
 
     var body: some View {
         if isPixel {
-            Pixel16Badge(text, color: Pixel16Palette.amber, isFilled: true)
+            if PixelText.supports(text) {
+                Pixel16Badge(text, color: color, isFilled: true)
+            } else {
+                Text(text.uppercased())
+                    .font(.system(size: max(8.5, fontSize - 0.5), weight: .black, design: .monospaced))
+                    .foregroundStyle(AppColorTheme.contrastingForeground(on: color))
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
+                    .background(color, in: RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+            }
         } else {
             Text(text)
                 .font(.system(size: fontSize, weight: .bold, design: .monospaced))
@@ -5609,7 +5620,7 @@ private struct ApprovalBar: View {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
                 NotchCardTag(
                     text: L10n.shared["card_permission_tag"],
-                    color: NotchCardPalette.permission,
+                    color: isPixel ? Pixel16Palette.amber : NotchCardPalette.permission,
                     fontSize: type.badge,
                     isPixel: isPixel
                 )
@@ -5896,6 +5907,7 @@ private struct QuestionBar: View {
     @State private var jumpValidationTask: Task<Void, Never>?
     @AppStorage(SettingsKey.autoCollapseAfterSessionJump) private var autoCollapseAfterSessionJump = SettingsDefaults.autoCollapseAfterSessionJump
     @AppStorage(SettingsKey.contentFontSize) private var contentFontSize = SettingsDefaults.contentFontSize
+    @AppStorage(SettingsKey.islandUITheme) private var islandUITheme = SettingsDefaults.islandUITheme
 
     // Multi-question wizard state, bound to `requestId` (#333)
     @State private var wizard = QuestionWizardState()
@@ -5905,6 +5917,8 @@ private struct QuestionBar: View {
     /// The options never shrink below about two rows.
     static let optionsMinimumHeight: CGFloat = 72
 
+    private var isPixel: Bool { islandUITheme == IslandUITheme.pixel.rawValue }
+    private var accent: Color { isPixel ? Pixel16Palette.cyan : cyan }
     private var type: NotchCardTypography { NotchCardTypography(contentFontSize: contentFontSize) }
 
     private var currentItem: AskUserQuestionItem? {
@@ -5990,29 +6004,52 @@ private struct QuestionBar: View {
     /// QuestionTextMetrics.lineLimit lines; the tooltip has the rest).
     private func questionHeader(_ text: String, header: String?, progress: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("?")
-                .font(.system(size: type.title, weight: .bold))
-                .foregroundStyle(cyan)
+            Text(isPixel ? "[?]" : "?")
+                .font(.system(
+                    size: isPixel ? max(10, type.title - 1) : type.title,
+                    weight: isPixel ? .black : .bold,
+                    design: isPixel ? .monospaced : .default
+                ))
+                .foregroundStyle(accent)
                 .accessibilityHidden(true)
             if let header, !header.isEmpty {
-                NotchCardTag(text: header, color: cyan, fontSize: type.badge)
+                NotchCardTag(text: header, color: accent, fontSize: type.badge, isPixel: isPixel)
             }
-            Text(text)
-                .font(.system(size: type.title, weight: .medium))
-                .foregroundStyle(.white.opacity(0.92))
+            Text(isPixel ? text.uppercased() : text)
+                .font(.system(
+                    size: isPixel ? max(10, type.title - 1) : type.title,
+                    weight: isPixel ? .black : .medium,
+                    design: isPixel ? .monospaced : .default
+                ))
+                .foregroundStyle(isPixel ? Pixel16Palette.textWhite : .white.opacity(0.92))
                 .lineLimit(QuestionTextMetrics.lineLimit)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(text)
             Spacer(minLength: 0)
             if let progress {
-                Text(progress)
-                    .font(.system(size: type.badge, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .fixedSize()
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(Color.white.opacity(0.1))
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                if isPixel {
+                    if PixelText.supports(progress) {
+                        Pixel16Badge(progress, color: accent, isFilled: false)
+                    } else {
+                        Text(progress)
+                            .font(.system(size: type.badge, weight: .bold, design: .monospaced))
+                            .foregroundStyle(accent)
+                            .fixedSize()
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2.5)
+                            .background(accent.opacity(0.12))
+                            .clipShape(RoundedRectangle(cornerRadius: 2.5, style: .continuous))
+                    }
+                } else {
+                    Text(progress)
+                        .font(.system(size: type.badge, weight: .bold, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .fixedSize()
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 1)
+                        .background(Color.white.opacity(0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                }
             }
         }
     }
@@ -6020,23 +6057,25 @@ private struct QuestionBar: View {
     private func answerField(_ text: Binding<String>, focus: FocusState<Bool>.Binding, onSubmit: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
             Text(">")
-                .font(.system(size: type.secondary, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color(red: 0.3, green: 0.85, blue: 0.4))
+                .font(.system(size: type.secondary, weight: isPixel ? .black : .bold, design: .monospaced))
+                .foregroundStyle(isPixel ? accent : Color(red: 0.3, green: 0.85, blue: 0.4))
                 .accessibilityHidden(true)
             TextField(L10n.shared["type_answer"], text: text)
                 .textFieldStyle(.plain)
-                .font(.system(size: type.link))
-                .foregroundStyle(.white)
+                .font(.system(size: type.link, design: isPixel ? .monospaced : .default))
+                .foregroundStyle(isPixel ? Pixel16Palette.textWhite : .white)
                 .focused(focus)
                 .onSubmit(onSubmit)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color.white.opacity(0.05))
-        .cornerRadius(4)
+        .background(
+            RoundedRectangle(cornerRadius: isPixel ? 3 : 4)
+                .fill(isPixel ? Pixel16Palette.slot : Color.white.opacity(0.05))
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 4)
-                .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
+            RoundedRectangle(cornerRadius: isPixel ? 3 : 4)
+                .strokeBorder(isPixel ? accent.opacity(0.35) : Color.white.opacity(0.1), lineWidth: 1)
         )
     }
 
@@ -6067,19 +6106,19 @@ private struct QuestionBar: View {
 
     private func backButton(expands: Bool) -> some View {
         NotchCardButton(label: L10n.shared["card_back"], role: .quiet, fontSize: type.button,
-                        expands: expands, systemImage: "chevron.left", action: goBack)
+                        expands: expands, systemImage: "chevron.left", isPixel: isPixel, action: goBack)
     }
 
     @ViewBuilder
     private func trailingButtons(primary: PrimaryAction?, expands: Bool) -> some View {
         NotchCardButton(label: L10n.shared["card_hide"], role: .quiet, fontSize: type.button,
-                        help: L10n.shared["dismiss_card_hint"], action: onDismiss)
+                        help: L10n.shared["dismiss_card_hint"], isPixel: isPixel, action: onDismiss)
         NotchCardButton(label: L10n.shared["card_skip"], role: .secondary, fontSize: type.button,
                         hint: CardShortcutHint.text(for: .skipQuestion),
-                        help: L10n.shared["skip_question_hint"], expands: expands, action: onSkip)
+                        help: L10n.shared["skip_question_hint"], expands: expands, isPixel: isPixel, action: onSkip)
         if let primary {
             NotchCardButton(label: primary.label, role: .primary, fontSize: type.button,
-                            isEnabled: primary.isEnabled, expands: expands, action: primary.action)
+                            isEnabled: primary.isEnabled, expands: expands, isPixel: isPixel, action: primary.action)
         }
     }
 
@@ -6103,7 +6142,7 @@ private struct QuestionBar: View {
                         let desc = item.payload.descriptions?.indices.contains(idx) == true ? item.payload.descriptions?[idx] : nil
                         if item.multiSelect {
                             MultiSelectRow(index: idx + 1, label: option, description: desc,
-                                           isChecked: wizard.selectedIndices.contains(idx), accent: cyan, type: type) {
+                                           isChecked: wizard.selectedIndices.contains(idx), accent: accent, type: type, isPixel: isPixel) {
                                 if wizard.selectedIndices.contains(idx) {
                                     wizard.selectedIndices.remove(idx)
                                 } else {
@@ -6112,7 +6151,7 @@ private struct QuestionBar: View {
                             }
                         } else {
                             OptionRow(index: idx + 1, label: option, description: desc,
-                                      isSelected: wizard.selectedIndex == idx, accent: cyan, type: type) {
+                                      isSelected: wizard.selectedIndex == idx, accent: accent, type: type, isPixel: isPixel) {
                                 wizard.selectedIndex = idx
                                 wizard.showOtherInput = false
                                 advanceWithAnswer(option, selectedOptions: [option])
@@ -6168,13 +6207,13 @@ private struct QuestionBar: View {
     private func otherOptionRow(isMultiSelect: Bool) -> some View {
         if isMultiSelect {
             MultiSelectRow(index: -1, label: L10n.shared["other"], description: nil,
-                           isChecked: wizard.showOtherInput, accent: cyan, type: type) {
+                           isChecked: wizard.showOtherInput, accent: accent, type: type, isPixel: isPixel) {
                 wizard.showOtherInput.toggle()
                 if !wizard.showOtherInput { wizard.otherText = "" }
             }
         } else {
             OptionRow(index: -1, label: L10n.shared["other"], description: nil,
-                      isSelected: wizard.showOtherInput, accent: cyan, type: type) {
+                      isSelected: wizard.showOtherInput, accent: accent, type: type, isPixel: isPixel) {
                 wizard.showOtherInput = true
                 wizard.selectedIndex = nil
             }
@@ -6251,7 +6290,7 @@ private struct QuestionBar: View {
                     ForEach(Array(options.enumerated()), id: \.offset) { idx, option in
                         let desc = descriptions?.indices.contains(idx) == true ? descriptions?[idx] : nil
                         OptionRow(index: idx + 1, label: option, description: desc,
-                                  isSelected: wizard.selectedIndex == idx, accent: cyan, type: type) {
+                                  isSelected: wizard.selectedIndex == idx, accent: accent, type: type, isPixel: isPixel) {
                             wizard.selectedIndex = idx
                             onAnswer(option)
                         }
@@ -6283,24 +6322,54 @@ private struct MultiSelectRow: View {
     let isChecked: Bool
     let accent: Color
     let type: NotchCardTypography
+    var isPixel = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: isChecked ? "checkmark.square.fill" : "square")
-                    .font(.system(size: type.body))
-                    .foregroundStyle(isChecked ? accent : .white.opacity(0.55))
-                    .frame(width: type.body + 3)
+            HStack(alignment: isPixel ? .top : .firstTextBaseline, spacing: 8) {
+                if isPixel {
+                    let boxSize = type.body + 1
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(isChecked ? accent : Pixel16Palette.surface)
+                            .frame(width: boxSize, height: boxSize)
+                        RoundedRectangle(cornerRadius: 2)
+                            .strokeBorder(
+                                isChecked ? accent : (hovering ? accent.opacity(0.6) : Pixel16Palette.textDim),
+                                lineWidth: 1.2
+                            )
+                            .frame(width: boxSize, height: boxSize)
+                        if isChecked {
+                            Text("✓")
+                                .font(.system(size: max(8, type.caption), weight: .black, design: .monospaced))
+                                .foregroundStyle(Color.black)
+                        }
+                    }
+                    .padding(.top, 1)
+                } else {
+                    Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                        .font(.system(size: type.body))
+                        .foregroundStyle(isChecked ? accent : .white.opacity(0.55))
+                        .frame(width: type.body + 3)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label)
-                        .font(.system(size: type.body, weight: hovering || isChecked ? .semibold : .regular))
-                        .foregroundStyle(.white.opacity(hovering || isChecked ? 1 : 0.8))
+                        .font(.system(
+                            size: type.body,
+                            weight: isPixel ? (hovering || isChecked ? .bold : .semibold) : (hovering || isChecked ? .semibold : .regular),
+                            design: isPixel ? .monospaced : .default
+                        ))
+                        .foregroundStyle(
+                            isPixel
+                                ? (hovering || isChecked ? Pixel16Palette.textWhite : Pixel16Palette.textWhite.opacity(0.92))
+                                : .white.opacity(hovering || isChecked ? 1 : 0.8)
+                        )
                     if let description, !description.isEmpty {
                         Text(description)
-                            .font(.system(size: type.caption))
-                            .foregroundStyle(.white.opacity(0.58))
+                            .font(.system(size: type.caption, design: isPixel ? .monospaced : .default))
+                            .foregroundStyle(isPixel ? Pixel16Palette.textMuted : .white.opacity(0.58))
                             .lineLimit(2)
                     }
                 }
@@ -6309,12 +6378,21 @@ private struct MultiSelectRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(isChecked ? accent.opacity(0.08) : (hovering ? Color.white.opacity(0.08) : Color.white.opacity(0.03)))
+                RoundedRectangle(cornerRadius: isPixel ? 3 : 4)
+                    .fill(
+                        isPixel
+                            ? (isChecked ? accent.opacity(0.12) : (hovering ? Pixel16Palette.surfaceRaised : Pixel16Palette.slot))
+                            : (isChecked ? accent.opacity(0.08) : (hovering ? Color.white.opacity(0.08) : Color.white.opacity(0.03)))
+                    )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(isChecked ? accent.opacity(0.4) : (hovering ? accent.opacity(0.2) : Color.clear), lineWidth: 1)
+                RoundedRectangle(cornerRadius: isPixel ? 3 : 4)
+                    .strokeBorder(
+                        isPixel
+                            ? (isChecked ? accent.opacity(0.75) : (hovering ? accent.opacity(0.45) : accent.opacity(0.22)))
+                            : (isChecked ? accent.opacity(0.4) : (hovering ? accent.opacity(0.2) : Color.clear)),
+                        lineWidth: 1
+                    )
             )
             .contentShape(Rectangle())
         }
@@ -6333,34 +6411,57 @@ private struct OptionRow: View {
     let isSelected: Bool
     let accent: Color
     let type: NotchCardTypography
+    var isPixel = false
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: isPixel ? .top : .firstTextBaseline, spacing: 8) {
                 // Selector arrow
-                Text(hovering ? "▸" : " ")
-                    .font(.system(size: type.caption, weight: .bold))
+                Text(hovering || (isPixel && isSelected) ? "▸" : " ")
+                    .font(.system(
+                        size: type.caption,
+                        weight: isPixel ? .black : .bold,
+                        design: isPixel ? .monospaced : .default
+                    ))
                     .foregroundStyle(accent)
                     .frame(width: 10)
+                    .padding(.top, isPixel ? 2 : 0)
                     .accessibilityHidden(true)
-                // Number (or ellipsis for "Other"), in a fixed column so the
-                // labels line up whatever the digit ("1." is narrower than
-                // "2.", "10." wider still).
-                Text(index > 0 ? "\(index)." : "…")
-                    .font(.system(size: type.secondary, weight: .semibold))
-                    .foregroundStyle(accent.opacity(hovering ? 1 : 0.8))
-                    .frame(minWidth: (type.secondary * 1.8).rounded(), alignment: .trailing)
+                if isPixel {
+                    Pixel16Badge(
+                        index > 0 ? String(format: "%02d", index) : "..",
+                        color: accent,
+                        isFilled: hovering || isSelected
+                    )
+                    .padding(.top, 1)
+                } else {
+                    // Number (or ellipsis for "Other"), in a fixed column so the
+                    // labels line up whatever the digit ("1." is narrower than
+                    // "2.", "10." wider still).
+                    Text(index > 0 ? "\(index)." : "…")
+                        .font(.system(size: type.secondary, weight: .semibold))
+                        .foregroundStyle(accent.opacity(hovering ? 1 : 0.8))
+                        .frame(minWidth: (type.secondary * 1.8).rounded(), alignment: .trailing)
+                }
                 // Label + Description
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label)
-                        .font(.system(size: type.body, weight: hovering ? .semibold : .regular))
-                        .foregroundStyle(.white.opacity(hovering ? 1 : 0.8))
+                        .font(.system(
+                            size: type.body,
+                            weight: isPixel ? (hovering || isSelected ? .bold : .semibold) : (hovering ? .semibold : .regular),
+                            design: isPixel ? .monospaced : .default
+                        ))
+                        .foregroundStyle(
+                            isPixel
+                                ? (hovering || isSelected ? Pixel16Palette.textWhite : Pixel16Palette.textWhite.opacity(0.92))
+                                : .white.opacity(hovering ? 1 : 0.8)
+                        )
                     if let description, !description.isEmpty {
                         Text(description)
-                            .font(.system(size: type.caption))
-                            .foregroundStyle(.white.opacity(0.58))
+                            .font(.system(size: type.caption, design: isPixel ? .monospaced : .default))
+                            .foregroundStyle(isPixel ? Pixel16Palette.textMuted : .white.opacity(0.58))
                             .lineLimit(2)
                     }
                 }
@@ -6369,12 +6470,21 @@ private struct OptionRow: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(hovering ? Color.white.opacity(0.08) : Color.white.opacity(0.03))
+                RoundedRectangle(cornerRadius: isPixel ? 3 : 4)
+                    .fill(
+                        isPixel
+                            ? (isSelected ? accent.opacity(0.12) : (hovering ? Pixel16Palette.surfaceRaised : Pixel16Palette.slot))
+                            : (hovering ? Color.white.opacity(0.08) : Color.white.opacity(0.03))
+                    )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 4)
-                    .strokeBorder(hovering ? accent.opacity(0.4) : Color.clear, lineWidth: 1)
+                RoundedRectangle(cornerRadius: isPixel ? 3 : 4)
+                    .strokeBorder(
+                        isPixel
+                            ? (hovering || isSelected ? accent.opacity(0.70) : accent.opacity(0.22))
+                            : (hovering ? accent.opacity(0.4) : Color.clear),
+                        lineWidth: 1
+                    )
             )
             .contentShape(Rectangle())
         }

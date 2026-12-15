@@ -240,6 +240,40 @@ final class NotchCardRedesignTests: XCTestCase {
         }
     }
 
+    func testPixelTextSupportsASCIIAndRejectsNonASCII() {
+        XCTAssertTrue(PixelText.supports("State"))
+        XCTAssertTrue(PixelText.supports("PERMISSION"))
+        XCTAssertTrue(PixelText.supports("1/3"))
+        XCTAssertTrue(PixelText.supports("01"))
+        XCTAssertTrue(PixelText.supports(".."))
+
+        XCTAssertFalse(PixelText.supports(""))
+        XCTAssertFalse(PixelText.supports("状态管理"))
+        XCTAssertFalse(PixelText.supports("İZİN"))
+    }
+
+    func testQuestionCardRendersPixelThemeDistinctFromModern() async throws {
+        cardDefaults.set(IslandUITheme.pixel.rawValue, forKey: SettingsKey.islandUITheme)
+        let pixelDemo = try await GalleryDemo.question(.single, lang: .en)
+        defer { pixelDemo.release() }
+        let pixelHost = CardHost(pixelDemo.state, defaults: cardDefaults)
+        defer { pixelHost.close() }
+        let pixelShot = try pixelHost.snapshot()
+        XCTAssertGreaterThan(pixelShot.gapUnderPanel, 0)
+        XCTAssertEqual(pixelShot.contentAtSideEdges, 0)
+        XCTAssertTrue(pixelShot.containsPixelCyanInCardBody, "Pixel Question card should render Pixel16Palette.cyan accents")
+
+        cardDefaults.set(IslandUITheme.modern.rawValue, forKey: SettingsKey.islandUITheme)
+        let modernDemo = try await GalleryDemo.question(.single, lang: .en)
+        defer { modernDemo.release() }
+        let modernHost = CardHost(modernDemo.state, defaults: cardDefaults)
+        defer { modernHost.close() }
+        let modernShot = try modernHost.snapshot()
+        XCTAssertGreaterThan(modernShot.gapUnderPanel, 0)
+        XCTAssertEqual(modernShot.contentAtSideEdges, 0)
+        XCTAssertFalse(modernShot.containsPixelCyanInCardBody, "Modern Question card should not render Pixel16Palette.cyan")
+    }
+
     func testQuestionCardsFitTheWindowAtTheLargestTextSize() async throws {
         cardDefaults.set(16, forKey: SettingsKey.contentFontSize)
         for language in ["en", "de", "tr"] {
@@ -248,6 +282,29 @@ final class NotchCardRedesignTests: XCTestCase {
                 let demo = try await GalleryDemo.question(kind, lang: language == "de" ? .de : .en)
                 defer { demo.release() }
                 try assertFits(demo.state, "\(kind.rawValue) question in \(language)", primaryVisible: false)
+            }
+        }
+    }
+
+    func testQuestionCardsFitInPixelThemeAtLargestSizeAndNarrowWidth() async throws {
+        cardDefaults.set(IslandUITheme.pixel.rawValue, forKey: SettingsKey.islandUITheme)
+        cardDefaults.set(16, forKey: SettingsKey.contentFontSize)
+        for language in ["en", "de", "tr", "zh"] {
+            L10n.shared.language = language
+            let demoLang: GalleryLang = language == "zh" ? .zh : (language == "de" ? .de : .en)
+            for kind in QuestionKind.allCases {
+                let demo = try await GalleryDemo.question(kind, lang: demoLang)
+                defer { demo.release() }
+                try assertFits(demo.state, "\(kind.rawValue) pixel question in \(language)", primaryVisible: false)
+            }
+        }
+        for language in ["de", "tr"] {
+            L10n.shared.language = language
+            for kind in [QuestionKind.multi, .freeText] {
+                let demo = try await GalleryDemo.question(kind, lang: .de)
+                defer { demo.release() }
+                try assertFits(demo.state, "\(kind.rawValue) pixel question in \(language) on a narrow screen",
+                               screenWidth: 520, primaryVisible: false)
             }
         }
     }
@@ -336,7 +393,7 @@ private struct CardHost {
     init(_ state: AppState, defaults: UserDefaults, screenWidth: CGFloat = 1512, notchHeight: CGFloat = 32) {
         let maxVisible = defaults.object(forKey: SettingsKey.maxVisibleSessions) as? Int
             ?? SettingsDefaults.maxVisibleSessions
-        size = CGSize(width: min(620, screenWidth - 40), height: PanelHeightMetrics.desiredHeight(maxVisibleSessions: maxVisible))
+        size = CGSize(width: min(760, screenWidth - 40), height: PanelHeightMetrics.desiredHeight(maxVisibleSessions: maxVisible))
         let view = NotchPanelView(appState: state, hasNotch: true, notchHeight: notchHeight, notchW: 185, screenWidth: screenWidth)
             .environment(\.mascotStaticTime, 5.2)
             .defaultAppStorage(defaults)
@@ -437,6 +494,22 @@ private struct PanelSnapshot {
             for x in stride(from: 0, to: width, by: 2) {
                 let p = rgb(x, y)
                 if abs(p.r - target.r) < 8 && abs(p.g - target.g) < 8 && abs(p.b - target.b) < 8 { return true }
+            }
+        }
+        return false
+    }
+
+    /// Whether Pixel16Palette.cyan appears in the card body below the notch header.
+    var containsPixelCyanInCardBody: Bool {
+        // Pixel16Palette.cyan, rgb(0.0, 0.96, 0.83)
+        let target = (r: 0, g: 245, b: 212)
+        let startY = min(bottomRow, Int(56 * scale))
+        for y in stride(from: startY, to: bottomRow, by: 1) {
+            for x in stride(from: 0, to: width, by: 2) {
+                let p = rgb(x, y)
+                if abs(p.r - target.r) < 12 && abs(p.g - target.g) < 12 && abs(p.b - target.b) < 12 {
+                    return true
+                }
             }
         }
         return false
