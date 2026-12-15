@@ -671,6 +671,10 @@ public struct PixelText: View {
         ],
     ]
 
+    public static func supports(_ text: String) -> Bool {
+        !text.isEmpty && text.uppercased().allSatisfy { glyphs[$0] != nil }
+    }
+
     public var body: some View {
         let rawChars = Array(text.uppercased())
         let chars: [Character] = {

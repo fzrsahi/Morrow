@@ -59,7 +59,7 @@ export const FEATURE_SHOTS: FeatureShot[] = [
     pixel: {
       src: 'shots/app/question-pixel.webp',
       width: 1880,
-      height: 720,
+      height: 718,
       alt: 'Morrow Pixel theme question card asking which state library to use with numbered options',
     },
     modern: {

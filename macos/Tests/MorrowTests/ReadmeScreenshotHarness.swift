@@ -55,7 +55,7 @@ final class ReadmeScreenshotHarness: XCTestCase {
                 let demo = try await ReadmeDemo.make(shot, lang: lang)
                 defer { demo.release() }
 
-                let panel = try renderPanel(demo.state)
+                let panel = try renderPanel(demo.state, windowWidth: min(760, StageScreen.macBook14.screenWidth - 40))
                 let stage = Stage(panel: panel.image, panelHeight: panel.height, layout: shot.layout,
                                   clock: lang == .zh ? "周二 9:41" : "Tue 9:41")
                 let image = try XCTUnwrap(OffscreenRender.rasterize(stage), "stage render failed for \(shot)/\(lang)")
@@ -69,8 +69,9 @@ final class ReadmeScreenshotHarness: XCTestCase {
     /// Renders the panel exactly as PanelWindowController hosts it on a 14"
     /// MacBook Pro (1512pt wide, 185×32pt notch), then trims the transparent
     /// window area below the panel.
-    private func renderPanel(_ state: AppState) throws -> (image: CGImage, height: CGFloat) {
+    private func renderPanel(_ state: AppState, windowWidth: CGFloat? = nil) throws -> (image: CGImage, height: CGFloat) {
         let screen = StageScreen.macBook14
+        let width = windowWidth ?? screen.windowWidth
         let view = NotchPanelView(
             appState: state,
             hasNotch: true,
@@ -80,13 +81,48 @@ final class ReadmeScreenshotHarness: XCTestCase {
         )
         .environment(\.mascotStaticTime, ReadmeDemo.mascotTime)
         .environment(\.colorScheme, .dark)
-        .frame(width: screen.windowWidth, height: 900)
+        .frame(width: width, height: 900)
 
         // Hosted like the app, not through ImageRenderer: the question card's
         // options sit in a scroll view, which ImageRenderer leaves blank.
-        let full = try OffscreenRender.hosted(view, size: CGSize(width: screen.windowWidth, height: 900),
+        let full = try OffscreenRender.hosted(view, size: CGSize(width: width, height: 900),
                                               appearance: .darkAqua)
         return try OffscreenRender.trimmedToContent(full)
+    }
+
+    func testRenderWebsiteQuestionPixelShot() async throws {
+        guard let outPath = ProcessInfo.processInfo.environment["WEB_QUESTION_SHOT_PATH"],
+              !outPath.isEmpty else {
+            throw XCTSkip("WEB_QUESTION_SHOT_PATH not set — harness is opt-in")
+        }
+
+        _ = NSApplication.shared
+        let sandbox = DefaultsSandbox(keys: DefaultsSandbox.allSettingsKeys)
+        let savedLanguage = L10n.shared.language
+        MascotAnimationGate.shared.setPanelVisible(false)
+        defer {
+            MascotAnimationGate.shared.setPanelVisible(true)
+            L10n.shared.language = savedLanguage
+            sandbox.restore()
+        }
+
+        L10n.shared.language = "en"
+        UserDefaults.standard.set(IslandUITheme.pixel.rawValue, forKey: SettingsKey.islandUITheme)
+
+        let demo = try await ReadmeDemo.make(.question, lang: .en)
+        defer { demo.release() }
+
+        let panel = try renderPanel(demo.state, windowWidth: min(760, StageScreen.macBook14.screenWidth - 40))
+        let stage = Stage(
+            panel: panel.image,
+            panelHeight: panel.height,
+            layout: StageLayout(width: 940, bottomMargin: 48, menuItems: true),
+            clock: "Tue 9:41"
+        )
+        let image = try XCTUnwrap(OffscreenRender.rasterize(stage), "stage render failed for website question-pixel")
+        let outURL = URL(fileURLWithPath: outPath)
+        try FileManager.default.createDirectory(at: outURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try OffscreenRender.writePNG(image, to: outPath)
     }
 }
 
