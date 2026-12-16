@@ -19,6 +19,7 @@ This folder replaces the old implementation plans and progress boards. Those doc
 | [2026-12-03.md](2026-12-03.md) | DMG installer redesign and Modern Tomo icons (#557): Issue #557 added build-time DMG background and Modern Tomo volume/app icon generation (`generate-dmg-assets.swift`), wired … |
 | [2026-12-05.md](2026-12-05.md) | Prayer entry banner arrived-prayer resolution and arc apex clipping (#559): Issue #559 stored the arrived `PrayerType` on `PrayerTimeManager.miniPeekBannerPrayer` (and `pendingBanner`) so … |
 | [2026-12-14.md](2026-12-14.md) | Question card Pixel Retro theme and website screenshot (#561): Issue #561 added 16-bit Pixel Retro styling to `QuestionBar`, `OptionRow`, `MultiSelectRow`, and `NotchCardTag` using … |
+| [2026-12-15.md](2026-12-15.md) | Redesign website download hub and publish macOS DMG release (#562): Built universal `Morrow.dmg` (`1.0.40`, `23,408,584` bytes, `22.3 MB`) from `main` (`7af8fc68`) and published GitHub Release … |
 
 <!-- END GENERATED INDEX -->
 

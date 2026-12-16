@@ -204,6 +204,8 @@ export const MORE_CLIS: string[] = [
   'Custom Hooks',
 ];
 
+export type DownloadPlatform = 'macos' | 'windows' | 'linux';
+
 export interface PlatformRow {
   os: string;
   stack: string;
@@ -212,6 +214,7 @@ export interface PlatformRow {
   notes: string;
   actionLabel: string;
   actionHref: string;
+  downloadTab: DownloadPlatform;
 }
 
 export const PLATFORMS: PlatformRow[] = [
@@ -221,8 +224,9 @@ export const PLATFORMS: PlatformRow[] = [
     status: 'Primary · Ready',
     tone: 'ready',
     notes: 'Full notch & Dynamic Island modes, Pixel & Modern skins, Sparkle auto-updates, Apple Music & Spotify sync, iPhone/Watch companion.',
-    actionLabel: 'Install with Homebrew',
+    actionLabel: 'Download DMG',
     actionHref: '#install',
+    downloadTab: 'macos',
   },
   {
     os: 'Linux (X11)',
@@ -230,18 +234,54 @@ export const PLATFORMS: PlatformRow[] = [
     status: 'Experimental · Source',
     tone: 'experimental',
     notes: 'Shared hook contract using xdotool, xprop, and playerctl. Port parity is active in repo; host verification gates are still open.',
-    actionLabel: 'Build guide',
-    actionHref: 'https://github.com/fzrsahi/Morrow/blob/main/docs/build-windows-linux.md',
+    actionLabel: 'Source build',
+    actionHref: '#install',
+    downloadTab: 'linux',
   },
   {
     os: 'Windows',
     stack: 'Tauri v2 + WinRT + Rust',
-    status: 'Experimental · Source',
+    status: 'Experimental · Beta ZIP',
     tone: 'experimental',
     notes: 'Shared hook contract with WinRT media and named pipe IPC. Remote ssh -R pipe forwarding (#451) and host gates remain in progress.',
-    actionLabel: 'Build guide',
-    actionHref: 'https://github.com/fzrsahi/Morrow/blob/main/docs/build-windows-linux.md',
+    actionLabel: 'Download beta',
+    actionHref: '#install',
+    downloadTab: 'windows',
   },
 ];
+
+export const DOWNLOAD_INFO = {
+  repo: 'fzrsahi/Morrow',
+  releasesPageUrl: 'https://github.com/fzrsahi/Morrow/releases',
+  macos: {
+    version: '1.0.40',
+    tag: 'v1.0.40',
+    arch: 'Universal (Apple Silicon & Intel)',
+    minOs: 'macOS 14+',
+    sizeLabel: '22.3 MB',
+    sha256Short: '4a849dabf23e',
+    dmgUrl: 'https://github.com/fzrsahi/Morrow/releases/latest/download/Morrow.dmg',
+    checksumsUrl: 'https://github.com/fzrsahi/Morrow/releases/latest/download/SHA256SUMS.txt',
+    releaseUrl: 'https://github.com/fzrsahi/Morrow/releases/tag/v1.0.40',
+    gatekeeperCmd: 'xattr -cr /Applications/Morrow.app',
+  },
+  windows: {
+    version: '0.1.0-beta.3',
+    tag: 'v0.1.0-beta.3',
+    arch: 'Windows 10/11 (x64)',
+    sizeLabel: '3.3 MB',
+    downloadUrl:
+      'https://github.com/fzrsahi/Morrow/releases/download/v0.1.0-beta.3/Morrow-0.1.0-beta.3-portable-win-x64.zip',
+    checksumsUrl:
+      'https://github.com/fzrsahi/Morrow/releases/download/v0.1.0-beta.3/SHA256SUMS.txt',
+    releaseUrl: 'https://github.com/fzrsahi/Morrow/releases/tag/v0.1.0-beta.3',
+    guideUrl: 'https://github.com/fzrsahi/Morrow/blob/main/docs/windows-beta-releases.md',
+  },
+  linux: {
+    buildCmd:
+      'git clone https://github.com/fzrsahi/Morrow.git && cd Morrow && (cd shared/desktop && bun install && bun run build) && cargo build -p morrow-app',
+    guideUrl: 'https://github.com/fzrsahi/Morrow/blob/main/docs/build-windows-linux.md',
+  },
+} as const;
 
 export const SPLIT_PRESETS = ['music', 'lyrics', 'approval', 'question', 'hoops', 'prayer'] as const;
