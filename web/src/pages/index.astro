@@ -20,6 +20,24 @@ const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
 // slightly different heights, without adding or resampling any image.
 const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
   Math.min(shot.pixel.width / shot.pixel.height, shot.modern.width / shot.modern.height);
+const shotById = (id: string) => FEATURE_SHOTS.find((s) => s.id === id)!;
+const SURFACE_PAIRS: [string, string][] = [
+  ['agents', 'question'],
+  ['approval', 'workspace'],
+  ['music', 'lyrics'],
+  ['prayer', 'hoops'],
+];
+const surfaceRows = SURFACE_PAIRS.map((pairIds, rowIdx) => {
+  const pair = pairIds.map(shotById);
+  return {
+    cols: pair.map((s) => `minmax(0, ${tileRatio(s).toFixed(4)}fr)`).join(' '),
+    items: pair.map((shot, colIdx) => ({
+      shot,
+      index: rowIdx * 2 + colIdx,
+      tag: shot.detail.split(' · ')[0],
+    })),
+  };
+});
 ---
 <!doctype html>
 <html lang="en" data-theme="pixel" data-type="software" data-radius="sharp" data-buttons="solid">
@@ -288,7 +306,7 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
     <section class="section wrap" id="surfaces" data-reveal>
       <div class="section-header">
         <div>
-          <p class="eyebrow"><span class="eyebrow-pulse" aria-hidden="true"></span>08 surfaces · 02 skins · 01 gesture</p>
+          <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span>08 surfaces · 02 skins · 01 gesture</p>
           <h2 class="section-title">Every notch screen, wiped in real time</h2>
         </div>
         <p class="section-desc">
@@ -311,32 +329,46 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
       <p class="sr-only" id="wipe-status" role="status" aria-live="polite"></p>
 
       <div class="surface-grid" id="surface-grid" data-mode="split" style="--wipe: 50%">
-        {FEATURE_SHOTS.map((shot, idx) => (
-          <div class="surface-tile" style={`--tile: ${idx}; --ratio: ${tileRatio(shot)}`}>
-            <div class="surface-frame">
-              <img
-                class="surface-img surface-img--modern"
-                src={base + shot.modern.src}
-                alt={shot.modern.alt}
-                width={shot.modern.width}
-                height={shot.modern.height}
-                loading="lazy"
-                decoding="async"
-                fetchpriority="low"
-              />
-              <img
-                class="surface-img surface-img--pixel"
-                src={base + shot.pixel.src}
-                alt={shot.pixel.alt}
-                width={shot.pixel.width}
-                height={shot.pixel.height}
-                loading="lazy"
-                decoding="async"
-                fetchpriority="low"
-              />
-              <span class="surface-label"><b>{String(idx + 1).padStart(2, '0')}</b> {shot.label}</span>
-              <span class="surface-seam" aria-hidden="true"></span>
-            </div>
+        {surfaceRows.map((row) => (
+          <div class="surface-row" style={`--row-cols: ${row.cols}`}>
+            {row.items.map(({ shot, index, tag }) => (
+              <figure class="surface-tile" style={`--tile: ${index}; --ratio: ${tileRatio(shot)}`}>
+                <figcaption class="surface-head">
+                  <span class="surface-title">
+                    <span class="surface-num">{String(index + 1).padStart(2, '0')}</span>
+                    <span class="surface-name">{shot.label}</span>
+                  </span>
+                  <span class="surface-tag">{tag}</span>
+                </figcaption>
+                <div class="surface-frame">
+                  <div class="surface-layer surface-layer--modern">
+                    <img
+                      class="surface-img"
+                      src={base + shot.modern.src}
+                      alt={shot.modern.alt}
+                      width={shot.modern.width}
+                      height={shot.modern.height}
+                      loading="lazy"
+                      decoding="async"
+                      fetchpriority="low"
+                    />
+                  </div>
+                  <div class="surface-layer surface-layer--pixel">
+                    <img
+                      class="surface-img"
+                      src={base + shot.pixel.src}
+                      alt={shot.pixel.alt}
+                      width={shot.pixel.width}
+                      height={shot.pixel.height}
+                      loading="lazy"
+                      decoding="async"
+                      fetchpriority="low"
+                    />
+                  </div>
+                  <span class="surface-seam" aria-hidden="true"></span>
+                </div>
+              </figure>
+            ))}
           </div>
         ))}
       </div>
