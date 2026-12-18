@@ -949,13 +949,12 @@ html[data-theme="pixel"] .section-title {
   color: var(--accent);
 }
 
-.eyebrow-pulse {
-  width: 7px;
-  height: 7px;
+.eyebrow-mark {
+  width: 6px;
+  height: 6px;
+  flex: none;
   border-radius: var(--r-sm);
   background: var(--accent);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent);
-  animation: pulse-dot 2.4s ease-out infinite;
 }
 
 .wipe-toolbar {
@@ -963,9 +962,9 @@ html[data-theme="pixel"] .section-title {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px 28px;
-  margin-bottom: 20px;
-  padding: 12px 14px;
+  gap: 14px 28px;
+  margin-bottom: 18px;
+  padding: 10px 14px;
   background: var(--bg-card);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -981,7 +980,7 @@ html[data-theme="pixel"] .section-title {
 }
 
 .wipe-mode {
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 14px;
   border: 0;
   border-radius: var(--r-pill);
@@ -1010,7 +1009,7 @@ html[data-theme="pixel"] .section-title {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: min(100%, 320px);
+  min-width: min(100%, 340px);
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--muted);
@@ -1018,11 +1017,59 @@ html[data-theme="pixel"] .section-title {
 
 .wipe-control input[type="range"] {
   flex: 1;
-  min-width: 120px;
-  height: 24px;
+  min-width: 140px;
+  height: 36px;
   margin: 0;
-  accent-color: var(--accent);
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
   cursor: ew-resize;
+}
+
+.wipe-control input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  background: var(--line-strong);
+  border-radius: var(--r-pill);
+}
+
+.wipe-control input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  background: var(--accent);
+  border: 2px solid var(--bg-card);
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 1px var(--accent);
+  transition: transform 120ms ease;
+}
+
+html[data-theme="pixel"] .wipe-control input[type="range"]::-webkit-slider-thumb {
+  border-radius: 2px;
+}
+
+.wipe-control input[type="range"]:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+
+.wipe-control input[type="range"]::-moz-range-track {
+  height: 4px;
+  background: var(--line-strong);
+  border-radius: var(--r-pill);
+}
+
+.wipe-control input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--accent);
+  border: 2px solid var(--bg-card);
+  border-radius: var(--r-pill);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+html[data-theme="pixel"] .wipe-control input[type="range"]::-moz-range-thumb {
+  border-radius: 2px;
 }
 
 .wipe-control input:disabled {
@@ -1039,90 +1086,125 @@ html[data-theme="pixel"] .section-title {
 
 .surface-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
+}
+
+.surface-row {
+  display: grid;
+  grid-template-columns: var(--row-cols);
+  gap: 16px;
+  align-items: stretch;
 }
 
 .surface-tile {
-  position: relative;
-  aspect-ratio: var(--ratio, 3.5);
+  margin: 0;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: var(--bg-card);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
-  box-shadow: var(--shadow-card);
   animation: tile-enter 520ms var(--ease-out) both;
-  animation-delay: calc(var(--tile) * 65ms);
-  transition: transform 200ms var(--ease-out), border-color 200ms ease;
+  animation-delay: calc(var(--tile) * 50ms);
+  transition: border-color 180ms ease;
+}
+
+html[data-theme="modern"] .surface-tile {
+  box-shadow: 0 1px 2px rgba(16, 20, 27, 0.05);
 }
 
 .surface-tile:hover {
-  transform: translateY(-2px);
-  border-color: var(--accent);
+  border-color: var(--line-strong);
 }
 
-/* Rows stretch to the tallest real capture; each frame fills its tile so no
-   empty card body is left under a shorter screenshot. */
+.surface-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 38px;
+  padding: 0 12px;
+  flex: none;
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--line);
+}
+
+.surface-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.surface-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+}
+
+.surface-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.surface-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
 .surface-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--ratio, 3.5);
+  overflow: hidden;
+  background: #070a10;
+}
+
+.surface-layer {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  background: #05070b;
+  background: #070a10;
+  transition: opacity 180ms ease;
+}
+
+.surface-layer--pixel {
+  clip-path: inset(0 calc(100% - var(--wipe, 50%)) 0 0);
 }
 
 .surface-img {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transition: clip-path 260ms var(--ease-out), opacity 220ms ease, transform 500ms var(--ease-out);
-}
-
-.surface-tile:hover .surface-img {
-  transform: scale(1.025);
-}
-
-.surface-img--pixel {
-  clip-path: inset(0 calc(100% - var(--wipe, 50%)) 0 0);
+  height: auto;
+  display: block;
 }
 
 .surface-grid[data-mode="follow"] .surface-seam {
   opacity: 0;
 }
 
-html[data-theme="pixel"] .surface-grid[data-mode="follow"] .surface-img--modern,
-html[data-theme="modern"] .surface-grid[data-mode="follow"] .surface-img--pixel {
+html[data-theme="pixel"] .surface-grid[data-mode="follow"] .surface-layer--modern,
+html[data-theme="modern"] .surface-grid[data-mode="follow"] .surface-layer--pixel {
   opacity: 0;
-}
-
-html[data-theme="pixel"] .surface-grid[data-mode="follow"] .surface-img--pixel,
-html[data-theme="modern"] .surface-grid[data-mode="follow"] .surface-img--modern {
-  clip-path: none;
-}
-
-.surface-label {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: rgba(5, 7, 11, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: var(--r-sm);
-  color: #f8fafc;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  letter-spacing: 0.02em;
   pointer-events: none;
 }
 
-.surface-label b {
-  color: var(--accent);
-  font-weight: 600;
+html[data-theme="pixel"] .surface-grid[data-mode="follow"] .surface-layer--pixel,
+html[data-theme="modern"] .surface-grid[data-mode="follow"] .surface-layer--modern {
+  clip-path: none;
+  opacity: 1;
 }
 
 .surface-seam {
@@ -1131,12 +1213,12 @@ html[data-theme="modern"] .surface-grid[data-mode="follow"] .surface-img--modern
   bottom: 0;
   left: var(--wipe, 50%);
   z-index: 2;
-  width: 2px;
-  background: #ffffff;
-  box-shadow: 0 0 14px rgba(0, 0, 0, 0.6);
-  transform: translateX(-1px);
-  opacity: 0.9;
-  transition: left 260ms var(--ease-out), opacity 180ms ease;
+  width: 1.5px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.65);
+  transform: translateX(-0.75px);
+  opacity: 0.95;
+  transition: opacity 180ms ease;
   pointer-events: none;
 }
 
@@ -1879,6 +1961,20 @@ html[data-theme="pixel"] .install-box .download-sublinks a:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
+
+  .surface-tag {
+    display: none;
+  }
+}
+
+@media (max-width: 780px) {
+  .surface-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .surface-tag {
+    display: inline;
+  }
 }
 
 @media (max-width: 680px) {
@@ -1952,10 +2048,6 @@ html[data-theme="pixel"] .install-box .download-sublinks a:focus-visible {
     display: none;
   }
 
-  .surface-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .wipe-toolbar {
     flex-direction: column;
     align-items: stretch;
@@ -1965,8 +2057,17 @@ html[data-theme="pixel"] .install-box .download-sublinks a:focus-visible {
     justify-content: space-between;
   }
 
+  .wipe-mode {
+    min-height: 44px;
+    flex: 1;
+  }
+
   .wipe-control {
     min-width: 0;
+  }
+
+  .wipe-control input[type="range"] {
+    height: 44px;
   }
 
   .section-header > div:first-child {

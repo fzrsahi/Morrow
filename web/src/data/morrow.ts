@@ -19,7 +19,7 @@ export const FEATURE_SHOTS: FeatureShot[] = [
     pixel: {
       src: 'shots/app/agents-pixel.webp',
       width: 1960,
-      height: 874,
+      height: 1008,
       alt: 'Morrow Pixel theme showing four live coding agent sessions (Cursor, Claude, Codex, Gemini) with 8-bit badges and token usage footer',
     },
     modern: {
@@ -79,7 +79,7 @@ export const FEATURE_SHOTS: FeatureShot[] = [
     pixel: {
       src: 'shots/app/workspace-pixel.webp',
       width: 1880,
-      height: 434,
+      height: 654,
       alt: 'Morrow Pixel theme workspace tab showing branch feat/notch-lyrics, commit hashes, and commit input',
     },
     modern: {
