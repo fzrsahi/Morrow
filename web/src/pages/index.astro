@@ -7,15 +7,11 @@ import {
   MASCOTS,
   MORE_CLIS,
   PLATFORMS,
-  SPLIT_PRESETS,
 } from '../data/morrow';
 
 // Astro's BASE_URL is "/Morrow" here; normalise it so local assets resolve
 // under the project pages URL instead of collapsing into "/Morrowassets/...".
 const base = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
-const splitOptions = SPLIT_PRESETS.map((id) => FEATURE_SHOTS.find((s) => s.id === id)!);
-const defaultSplit = splitOptions[0];
-const chapterShots = FEATURE_SHOTS.filter((s) => s.id !== 'agents');
 // Keep the whole capture visible in each mosaic tile, including skins with
 // slightly different heights, without adding or resampling any image.
 const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
@@ -87,8 +83,6 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
       </a>
 
       <nav class="notch-links" id="notch-links" aria-label="Primary">
-        <a href="#compare">Compare</a>
-        <a href="#surfaces">Surfaces</a>
         <a href="#features">Features</a>
         <a href="#agents">Agents</a>
         <a href="#install">Download</a>
@@ -208,183 +202,52 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
       </div>
     </section>
 
-    <!-- Half Pixel / Half Modern Interactive Split Comparison -->
-    <section class="section wrap" id="compare" data-reveal>
-      <div class="section-header">
-        <h2 class="section-title">Two native skins, drag to compare</h2>
-        <p class="section-desc">
-          Morrow ships both 8-bit Pixel Retro and Modern Clean inside the macOS app. Use the notch switch above to transform the whole page, or drag the divider across the exact same notch surface.
-        </p>
-      </div>
+    <!-- Feature tour: the list stays pinned and page scroll walks through it -->
+    <section class="section tour wrap" id="features" style={`--steps: ${FEATURE_SHOTS.length}`}>
+      <div class="tour-pin">
+        <h2 class="section-title">Everything that lives in your notch</h2>
 
-      <div class="split-controls">
-        <div class="split-pills" role="group" aria-label="Surface to compare">
-          {splitOptions.map((item, idx) => (
-            <button
-              type="button"
-              class="split-pill"
-              data-split-surface={item.id}
-              aria-pressed={idx === 0 ? 'true' : 'false'}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div class="split-legend">
-          <span>Left: Pixel Retro</span>
-          <span>/</span>
-          <span>Right: Modern Clean</span>
-        </div>
-      </div>
-
-      <div class="split-arena" id="split-arena" style="--split: 50%">
-        <div class="split-layer split-layer--modern">
-          <img
-            id="split-img-modern"
-            src={base + defaultSplit.modern.src}
-            alt={defaultSplit.modern.alt}
-            width={defaultSplit.modern.width}
-            height={defaultSplit.modern.height}
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
-        <div class="split-layer split-layer--pixel">
-          <img
-            id="split-img-pixel"
-            src={base + defaultSplit.pixel.src}
-            alt={defaultSplit.pixel.alt}
-            width={defaultSplit.pixel.width}
-            height={defaultSplit.pixel.height}
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
-
-        <span class="split-tag split-tag--pixel">Pixel Retro</span>
-        <span class="split-tag split-tag--modern">Modern Clean</span>
-
-        <div class="split-divider" aria-hidden="true">
-          <span class="split-knob">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M5 4L2 8L5 12M11 4L14 8L11 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
-          </span>
-        </div>
-
-        <input
-          class="split-range"
-          id="split-range"
-          type="range"
-          min="8"
-          max="92"
-          value="50"
-          aria-label="Compare Pixel Retro on left and Modern Clean on right"
-        />
-      </div>
-    </section>
-
-    <!-- Live surface mosaic: one wipe gesture redraws every real capture -->
-    <section class="section wrap" id="surfaces" data-reveal>
-      <div class="section-header">
-        <div>
-          <p class="eyebrow"><span class="eyebrow-pulse" aria-hidden="true"></span>08 surfaces · 02 skins · 01 gesture</p>
-          <h2 class="section-title">Every notch screen, wiped in real time</h2>
-        </div>
-        <p class="section-desc">
-          Drag once and all eight native captures redraw together. Switch to Follow skin when you want the whole page to pick the aesthetic for you.
-        </p>
-      </div>
-
-      <div class="wipe-toolbar">
-        <div class="wipe-modes" role="group" aria-label="Surface mosaic skin mode">
-          <button type="button" class="wipe-mode" id="wipe-mode-split" aria-pressed="true">Split all</button>
-          <button type="button" class="wipe-mode" id="wipe-mode-follow" aria-pressed="false">Follow skin</button>
-        </div>
-        <div class="wipe-control">
-          <label for="wipe-range">Pixel reveal</label>
-          <input id="wipe-range" type="range" min="0" max="100" value="50" aria-label="Pixel Retro reveal across all eight surfaces">
-          <output id="wipe-value" for="wipe-range">50%</output>
-        </div>
-      </div>
-
-      <p class="sr-only" id="wipe-status" role="status" aria-live="polite"></p>
-
-      <div class="surface-grid" id="surface-grid" data-mode="split" style="--wipe: 50%">
-        {FEATURE_SHOTS.map((shot, idx) => (
-          <div class="surface-tile" style={`--tile: ${idx}; --ratio: ${tileRatio(shot)}`}>
-            <div class="surface-frame">
-              <img
-                class="surface-img surface-img--modern"
-                src={base + shot.modern.src}
-                alt={shot.modern.alt}
-                width={shot.modern.width}
-                height={shot.modern.height}
-                loading="lazy"
-                decoding="async"
-                fetchpriority="low"
-              />
-              <img
-                class="surface-img surface-img--pixel"
-                src={base + shot.pixel.src}
-                alt={shot.pixel.alt}
-                width={shot.pixel.width}
-                height={shot.pixel.height}
-                loading="lazy"
-                decoding="async"
-                fetchpriority="low"
-              />
-              <span class="surface-label"><b>{String(idx + 1).padStart(2, '0')}</b> {shot.label}</span>
-              <span class="surface-seam" aria-hidden="true"></span>
-            </div>
+        <div class="tour-body">
+          <div class="tour-list" role="group" aria-label="Features">
+            {FEATURE_SHOTS.map((shot, idx) => (
+              <button type="button" class="tour-item" data-tour-step={idx} aria-pressed={idx === 0 ? 'true' : 'false'}>
+                {shot.label}
+              </button>
+            ))}
           </div>
-        ))}
-      </div>
-    </section>
 
-    <!-- All Feature Captures -->
-    <section class="section wrap" id="features">
-      <div class="section-header" data-reveal>
-        <h2 class="section-title">Every surface built for staying in flow</h2>
-        <p class="section-desc">
-          Clean captures rendered directly from Morrow's native SwiftUI views—switch between Pixel and Modern in the notch bar to inspect both aesthetics across every tab.
-        </p>
-      </div>
-
-      <div class="chapters">
-        {chapterShots.map((shot, idx) => (
-          <article class={`chapter${idx % 2 === 1 ? ' chapter--reverse' : ''}`} data-reveal>
-            <div class="chapter-media" style={`--ratio: ${tileRatio(shot)}`}>
-              <img
-                class="shot-pixel"
-                src={base + shot.pixel.src}
-                alt={shot.pixel.alt}
-                width={shot.pixel.width}
-                height={shot.pixel.height}
-                loading="lazy"
-                decoding="async"
-              />
-              <img
-                class="shot-modern"
-                src={base + shot.modern.src}
-                alt={shot.modern.alt}
-                width={shot.modern.width}
-                height={shot.modern.height}
-                loading="lazy"
-                decoding="async"
-              />
-            </div>
-            <div class="chapter-body">
-              <h3>{shot.title}</h3>
-              <p>{shot.summary}</p>
-              <ul class="chapter-specs">
-                {shot.detail.split(' · ').map((item) => (
-                  <li>{item}</li>
-                ))}
-              </ul>
-            </div>
-          </article>
-        ))}
+          <div class="tour-stage">
+            {FEATURE_SHOTS.map((shot, idx) => (
+              <article class={`tour-panel${idx === 0 ? ' is-active' : ''}`} data-tour-panel={idx}>
+                <div class="tour-media">
+                  <img
+                    class="shot-pixel"
+                    src={base + shot.pixel.src}
+                    alt={shot.pixel.alt}
+                    width={shot.pixel.width}
+                    height={shot.pixel.height}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                  <img
+                    class="shot-modern"
+                    src={base + shot.modern.src}
+                    alt={shot.modern.alt}
+                    width={shot.modern.width}
+                    height={shot.modern.height}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+                <div class="tour-copy">
+                  <h3>{shot.title}</h3>
+                  <p>{shot.summary}</p>
+                  <p class="tour-detail">{shot.detail}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
 
