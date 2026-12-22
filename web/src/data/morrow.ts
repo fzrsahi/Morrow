@@ -283,5 +283,3 @@ export const DOWNLOAD_INFO = {
     guideUrl: 'https://github.com/fzrsahi/Morrow/blob/main/docs/build-windows-linux.md',
   },
 } as const;
-
-export const SPLIT_PRESETS = ['music', 'lyrics', 'approval', 'question', 'hoops', 'prayer'] as const;

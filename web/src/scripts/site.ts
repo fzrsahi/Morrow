@@ -337,76 +337,61 @@ for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-tab-target
   tab.addEventListener('click', () => selectTab(tab));
 }
 
-// Split comparator: reuse the hero's existing image attributes as the source
-// of truth instead of shipping the shot catalogue twice.
-function shotImage(id: string, skin: 'pixel' | 'modern') {
-  const panel = document.querySelector<HTMLElement>(`[data-tab-panel="${id}"]`);
-  return panel?.querySelector<HTMLImageElement>(skin === 'pixel' ? '.shot-pixel' : '.shot-modern');
+// Feature tour: page scroll picks the feature while the panel is pinned.
+// Clicking a name scrolls to its step, so scroll position stays the only state.
+const tour = document.querySelector<HTMLElement>('.tour');
+const tourPin = tour?.querySelector<HTMLElement>('.tour-pin');
+const tourList = tour?.querySelector<HTMLElement>('.tour-list');
+const tourItems = [...document.querySelectorAll<HTMLButtonElement>('[data-tour-step]')];
+const tourPanels = [...document.querySelectorAll<HTMLElement>('[data-tour-panel]')];
+let tourIndex = 0;
+
+function showTourStep(index: number) {
+  if (index === tourIndex) return;
+  tourIndex = index;
+  tourItems.forEach((item, i) => item.setAttribute('aria-pressed', String(i === index)));
+  tourPanels.forEach((panel, i) => panel.classList.toggle('is-active', i === index));
+  // Narrow screens scroll the list sideways; never use scrollIntoView, it moves the page.
+  const item = tourItems[index];
+  if (tourList && item) {
+    tourList.scrollTo({ left: item.offsetLeft - (tourList.clientWidth - item.offsetWidth) / 2 });
+  }
 }
 
-const splitArena = document.getElementById('split-arena');
-const splitRange = document.getElementById('split-range') as HTMLInputElement | null;
-const splitPixel = document.getElementById('split-img-pixel') as HTMLImageElement | null;
-const splitModern = document.getElementById('split-img-modern') as HTMLImageElement | null;
+// Null when the panel is not pinned (very short viewports).
+function tourMetrics() {
+  if (!tour || !tourPin) return null;
+  const style = getComputedStyle(tourPin);
+  if (style.position !== 'sticky') return null;
+  const stickTop = parseFloat(style.top) || 0;
+  const paddingTop = parseFloat(getComputedStyle(tour).paddingTop) || 0;
+  const start = tour.getBoundingClientRect().top + window.scrollY + paddingTop - stickTop;
+  const range = tour.clientHeight - paddingTop * 2 - tourPin.offsetHeight;
+  return range > 0 ? { start, range } : null;
+}
 
-splitRange?.addEventListener('input', () => {
-  splitArena?.style.setProperty('--split', `${splitRange.value}%`);
-});
+function syncTour() {
+  const metrics = tourMetrics();
+  if (!metrics) return;
+  const progress = (window.scrollY - metrics.start) / metrics.range;
+  const index = Math.floor(progress * tourItems.length);
+  showTourStep(Math.min(tourItems.length - 1, Math.max(0, index)));
+}
 
-for (const pill of document.querySelectorAll<HTMLButtonElement>('[data-split-surface]')) {
-  pill.addEventListener('click', () => {
-    const id = pill.dataset.splitSurface;
-    if (!id) return;
-    const pixel = shotImage(id, 'pixel');
-    const modern = shotImage(id, 'modern');
-    if (!pixel || !modern) return;
-    for (const other of document.querySelectorAll<HTMLButtonElement>('[data-split-surface]')) {
-      other.setAttribute('aria-pressed', String(other === pill));
+tourItems.forEach((item, index) => {
+  item.addEventListener('click', () => {
+    const metrics = tourMetrics();
+    if (!metrics) {
+      showTourStep(index);
+      return;
     }
-    for (const [target, source] of [
-      [splitPixel, pixel],
-      [splitModern, modern],
-    ] as const) {
-      if (!target || !source) continue;
-      target.src = source.getAttribute('src') ?? '';
-      target.alt = source.alt;
-      target.width = source.width;
-      target.height = source.height;
-    }
+    window.scrollTo({ top: metrics.start + ((index + 0.5) / tourItems.length) * metrics.range });
   });
-}
-
-// Surface mosaic: one range input drives the Pixel/Modern seam on all eight
-// real captures; Follow skin hands control back to the notch switch.
-const surfaceGrid = document.getElementById('surface-grid');
-const wipeRange = document.getElementById('wipe-range') as HTMLInputElement | null;
-const wipeValue = document.getElementById('wipe-value');
-const wipeStatus = document.getElementById('wipe-status');
-const wipeButtons = {
-  split: document.getElementById('wipe-mode-split'),
-  follow: document.getElementById('wipe-mode-follow'),
-};
-
-function setWipeMode(mode: 'split' | 'follow') {
-  surfaceGrid?.setAttribute('data-mode', mode);
-  for (const [key, button] of Object.entries(wipeButtons)) {
-    button?.setAttribute('aria-pressed', String(key === mode));
-  }
-  if (wipeRange) wipeRange.disabled = mode === 'follow';
-  if (wipeStatus) {
-    wipeStatus.textContent =
-      mode === 'follow'
-        ? 'Surfaces now follow the page skin. Use the Pixel or Modern switch in the notch.'
-        : `Split mode. Pixel Retro revealed across all surfaces at ${wipeRange?.value ?? 50} percent.`;
-  }
-}
-
-wipeButtons.split?.addEventListener('click', () => setWipeMode('split'));
-wipeButtons.follow?.addEventListener('click', () => setWipeMode('follow'));
-wipeRange?.addEventListener('input', () => {
-  surfaceGrid?.style.setProperty('--wipe', `${wipeRange.value}%`);
-  if (wipeValue) wipeValue.textContent = `${wipeRange.value}%`;
 });
+
+window.addEventListener('scroll', () => requestAnimationFrame(syncTour), { passive: true });
+window.addEventListener('resize', syncTour);
+syncTour();
 
 // Download Hub: platform tabs, copyable commands, and live GitHub Release sync.
 type DownloadTabId = 'macos' | 'windows' | 'linux';
