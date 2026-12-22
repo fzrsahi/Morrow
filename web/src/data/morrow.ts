@@ -139,13 +139,13 @@ export const FEATURE_SHOTS: FeatureShot[] = [
     pixel: {
       src: 'shots/app/hoops-pixel.webp',
       width: 1880,
-      height: 716,
+      height: 689,
       alt: 'Morrow Pixel theme Notch Hoops basketball mini-game inside the notch panel',
     },
     modern: {
       src: 'shots/app/hoops-modern.webp',
       width: 1880,
-      height: 716,
+      height: 689,
       alt: 'Morrow Modern theme Notch Hoops basketball mini-game inside the notch panel',
     },
   },

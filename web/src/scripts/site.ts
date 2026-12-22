@@ -4,10 +4,7 @@
 const root = document.documentElement;
 const metaTheme = document.getElementById('meta-theme-color');
 const favicon = document.getElementById('site-favicon') as HTMLLinkElement | null;
-const skinLabel = document.getElementById('stage-skin-label');
-const themeToggle = document.getElementById('theme-toggle') as HTMLButtonElement | null;
-const themeToggleLabel = document.getElementById('theme-toggle-label');
-const sparkCanvas = document.getElementById('theme-sparks') as HTMLCanvasElement | null;
+const skinSwitch = document.getElementById('skin-switch');
 
 type ThemeMode = 'pixel' | 'modern';
 
@@ -27,234 +24,65 @@ function applyTheme(theme: ThemeMode) {
   }
   metaTheme?.setAttribute('content', theme === 'modern' ? '#f3f5f8' : '#080b10');
   favicon?.setAttribute('href', FAVICON_BY_THEME[theme]);
-  if (skinLabel) {
-    skinLabel.textContent = theme === 'modern' ? 'SKIN: MODERN CLEAN' : 'SKIN: PIXEL RETRO';
+  for (const button of skinSwitch?.querySelectorAll<HTMLButtonElement>('[data-skin]') ?? []) {
+    button.setAttribute('aria-pressed', String(button.dataset.skin === theme));
   }
-  if (themeToggleLabel) {
-    themeToggleLabel.textContent = theme === 'modern' ? 'Modern' : 'Pixel';
-  }
-  const nextLabel = theme === 'modern' ? 'Switch to Pixel Retro skin' : 'Switch to Modern Clean skin';
-  themeToggle?.setAttribute('aria-label', nextLabel);
-  themeToggle?.setAttribute('title', nextLabel);
 }
 
 applyTheme(root.dataset.theme === 'modern' ? 'modern' : 'pixel');
 
-// Solve cubic-bezier(0.16, 1, 0.3, 1) so the spark seam tracks CSS clip-path in lockstep.
-function cubicBezierY(t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  const x1 = 0.16;
-  const y1 = 1;
-  const x2 = 0.3;
-  const y2 = 1;
-  const sampleX = (u: number) =>
-    3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u;
-  const sampleY = (u: number) =>
-    3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u;
-
-  let lo = 0;
-  let hi = 1;
-  let u = t;
-  for (let i = 0; i < 8; i++) {
-    u = (lo + hi) * 0.5;
-    if (sampleX(u) < t) lo = u;
-    else hi = u;
+// The new skin spreads out of the notch switch: a blocky, stair-stepped front
+// for Pixel, a smooth circle for Modern.
+function revealPolygon(radius: number, x: number, y: number): string {
+  const cell = 48;
+  const columns = Math.ceil(window.innerWidth / cell);
+  const points = ['0px 0px', `${window.innerWidth}px 0px`];
+  // Same number of points in every frame, edges snapped to the cell grid.
+  for (let column = columns - 1; column >= 0; column--) {
+    const dx = (column + 0.5) * cell - x;
+    const depth = Math.abs(dx) < radius ? y + Math.sqrt(radius * radius - dx * dx) : 0;
+    const snapped = `${Math.ceil(depth / cell) * cell}px`;
+    points.push(`${(column + 1) * cell}px ${snapped}`, `${column * cell}px ${snapped}`);
   }
-  return sampleY(u);
+  return `polygon(${points.join(',')})`;
 }
 
-interface Spark {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  age: number;
-  life: number;
-  color: string;
-}
-
-let sparkRaf = 0;
-let activeTransition: { skipTransition: () => void; ready: Promise<void>; finished: Promise<void> } | null = null;
-let currentRunId = 0;
-
-function runSparkSweep(toTheme: ThemeMode, durationMs: number): Promise<void> {
-  if (sparkRaf) {
-    cancelAnimationFrame(sparkRaf);
-    sparkRaf = 0;
-  }
-  if (!sparkCanvas) return Promise.resolve();
-  const ctx = sparkCanvas.getContext('2d');
-  if (!ctx) return Promise.resolve();
-
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  sparkCanvas.width = Math.round(width * dpr);
-  sparkCanvas.height = Math.round(height * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  const dir = toTheme === 'modern' ? 1 : -1;
-  const palette =
-    toTheme === 'modern'
-      ? ['#ffffff', '#7dd3fc', '#6c7bff', '#a5ecff']
-      : ['#00e5c3', '#9be9f5', '#ffe29a', '#ffffff'];
-
-  const sparks: Spark[] = [];
-  const start = performance.now();
-  let lastTime = start;
-
-  return new Promise((resolve) => {
-    function frame(now: number) {
-      const dt = Math.min(32, now - lastTime);
-      lastTime = now;
-      const elapsed = now - start;
-      const raw = Math.min(1, elapsed / durationMs);
-      const eased = cubicBezierY(raw);
-      const seamX = dir === 1 ? width * eased : width * (1 - eased);
-
-      ctx.clearRect(0, 0, width, height);
-
-      if (raw < 1) {
-        const beamAlpha = raw > 0.9 ? (1 - raw) / 0.1 : 1;
-        const wakeWidth = 26;
-        const wakeStart = seamX;
-        const wakeEnd = seamX - dir * wakeWidth;
-        const grad = ctx.createLinearGradient(wakeStart, 0, wakeEnd, 0);
-        if (toTheme === 'modern') {
-          grad.addColorStop(0, `rgba(255, 255, 255, ${0.85 * beamAlpha})`);
-          grad.addColorStop(0.35, `rgba(125, 211, 252, ${0.42 * beamAlpha})`);
-          grad.addColorStop(1, 'rgba(108, 123, 255, 0)');
-        } else {
-          grad.addColorStop(0, `rgba(0, 229, 195, ${0.9 * beamAlpha})`);
-          grad.addColorStop(0.4, `rgba(155, 233, 245, ${0.4 * beamAlpha})`);
-          grad.addColorStop(1, 'rgba(0, 229, 195, 0)');
-        }
-        ctx.fillStyle = grad;
-        const rectX = dir === 1 ? wakeEnd : wakeStart;
-        ctx.fillRect(rectX, 0, wakeWidth, height);
-
-        ctx.fillStyle =
-          toTheme === 'modern'
-            ? `rgba(255, 255, 255, ${0.92 * beamAlpha})`
-            : `rgba(0, 229, 195, ${0.95 * beamAlpha})`;
-        ctx.fillRect(seamX - 1, 0, 2, height);
-
-        for (let i = 0; i < 4 && sparks.length < 72; i++) {
-          sparks.push({
-            x: seamX - dir * (Math.random() * 4),
-            y: Math.random() * height,
-            vx: -dir * (0.14 + Math.random() * 0.28),
-            vy: (Math.random() - 0.5) * 0.14,
-            size: toTheme === 'modern' ? 1.5 + Math.random() * 2 : Math.round(2 + Math.random() * 3),
-            age: 0,
-            life: 240 + Math.random() * 180,
-            color: palette[Math.floor(Math.random() * palette.length)],
-          });
-        }
-      }
-
-      for (let i = sparks.length - 1; i >= 0; i--) {
-        const s = sparks[i];
-        s.age += dt;
-        if (s.age >= s.life) {
-          sparks.splice(i, 1);
-          continue;
-        }
-        s.x += s.vx * dt;
-        s.y += s.vy * dt;
-        s.vx *= 0.96;
-        const alpha = 1 - s.age / s.life;
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = s.color;
-        if (toTheme === 'modern') {
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.fillRect(Math.round(s.x), Math.round(s.y), s.size, s.size);
-        }
-      }
-      ctx.globalAlpha = 1;
-
-      if (raw < 1 || sparks.length > 0) {
-        sparkRaf = requestAnimationFrame(frame);
-      } else {
-        ctx.clearRect(0, 0, width, height);
-        sparkRaf = 0;
-        resolve();
-      }
-    }
-
-    sparkRaf = requestAnimationFrame(frame);
-  });
-}
-
-function toggleThemeWithWipe() {
-  const current: ThemeMode = root.dataset.theme === 'modern' ? 'modern' : 'pixel';
-  const next: ThemeMode = current === 'modern' ? 'pixel' : 'modern';
-
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+function switchSkin(next: ThemeMode) {
+  if (next === root.dataset.theme) return;
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     applyTheme(next);
     return;
   }
 
-  const runId = ++currentRunId;
-  activeTransition?.skipTransition();
-  activeTransition = null;
-  if (sparkRaf) {
-    cancelAnimationFrame(sparkRaf);
-    sparkRaf = 0;
-  }
+  const box = skinSwitch!.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  const reach = Math.hypot(Math.max(x, window.innerWidth - x), window.innerHeight - y) + 80;
+  const pixel = next === 'pixel';
+  const clipPath = pixel
+    ? Array.from({ length: 15 }, (_, i) => revealPolygon((reach * i) / 14, x, y))
+    : [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`];
 
-  root.classList.add('is-theme-wiping');
-
-  const docWithVT = document as Document & {
-    startViewTransition?: (cb: () => void) => {
-      skipTransition: () => void;
-      ready: Promise<void>;
-      finished: Promise<void>;
-    };
-  };
-
-  if (typeof docWithVT.startViewTransition === 'function') {
-    const vt = docWithVT.startViewTransition(() => {
-      applyTheme(next);
-    });
-    activeTransition = vt;
-    const fromClip = next === 'modern' ? 'inset(0 100% 0 0)' : 'inset(0 0 0 100%)';
-
-    const readyDone = vt.ready
-      .then(() => {
-        if (runId !== currentRunId) return;
-        document.documentElement.animate(
-          { clipPath: [fromClip, 'inset(0 0 0 0)'] },
-          {
-            duration: 540,
-            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-            pseudoElement: '::view-transition-new(root)',
-          }
-        );
-        return runSparkSweep(next, 540);
-      })
-      .catch(() => {});
-
-    Promise.allSettled([vt.finished, readyDone]).then(() => {
-      if (runId !== currentRunId) return;
-      root.classList.remove('is-theme-wiping');
-      activeTransition = null;
-    });
-  } else {
-    applyTheme(next);
-    runSparkSweep(next, 480).then(() => {
-      if (runId !== currentRunId) return;
-      root.classList.remove('is-theme-wiping');
-    });
-  }
+  document
+    .startViewTransition(() => applyTheme(next))
+    .ready.then(() => {
+      root.animate(
+        { clipPath },
+        {
+          duration: pixel ? 620 : 560,
+          easing: pixel ? 'steps(14)' : 'cubic-bezier(0.16, 1, 0.3, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        }
+      );
+    })
+    // A second click skips the running transition, which rejects `ready`.
+    .catch(() => {});
 }
 
-themeToggle?.addEventListener('click', toggleThemeWithWipe);
+skinSwitch?.addEventListener('click', (event) => {
+  const button = (event.target as Element).closest<HTMLButtonElement>('[data-skin]');
+  if (button) switchSkin(button.dataset.skin as ThemeMode);
+});
 
 // Notch nav: scroll progress, active section, and a compact mobile menu.
 const header = document.getElementById('top');
@@ -313,29 +141,83 @@ if ('IntersectionObserver' in window) {
   }
 }
 
-// Hero stage tabs. Copy comes from data attributes on the buttons, so the
-// script does not need a duplicated JSON payload of every feature shot.
-const stageTitle = document.getElementById('stage-title');
-const stageSummary = document.getElementById('stage-summary');
-const stageDetail = document.getElementById('stage-detail');
+// Scroll demo: the page position picks the step, and the header notch morphs
+// from the menu into what the app would show at that moment.
+const demo = document.getElementById('demo');
+const demoPin = demo?.querySelector<HTMLElement>('.demo-pin');
+const beats = [...document.querySelectorAll<HTMLElement>('.beat')];
+const railButtons = [...document.querySelectorAll<HTMLButtonElement>('.demo-rail button')];
+const faces = [...document.querySelectorAll<HTMLElement>('.notch-face')];
+const FACES = ['', 'work', 'ask', 'run', 'done'];
+const FACE_WIDTH: Record<string, number> = { work: 420, ask: 860, run: 420, done: 420 };
+let demoStep = 0;
 
-function selectTab(button: HTMLButtonElement) {
-  const id = button.dataset.tabTarget;
-  if (!id) return;
-  for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-tab-target]')) {
-    tab.setAttribute('aria-selected', String(tab === button));
-  }
-  for (const panel of document.querySelectorAll<HTMLElement>('[data-tab-panel]')) {
-    panel.classList.toggle('is-active', panel.dataset.tabPanel === id);
-  }
-  if (stageTitle) stageTitle.textContent = button.dataset.title ?? '';
-  if (stageSummary) stageSummary.textContent = button.dataset.summary ?? '';
-  if (stageDetail) stageDetail.textContent = button.dataset.detail ?? '';
+// Null when the demo is not pinned (short viewports).
+function demoMetrics() {
+  if (!demo || !demoPin || getComputedStyle(demoPin).position !== 'sticky') return null;
+  const start = demo.getBoundingClientRect().top + window.scrollY + parseFloat(getComputedStyle(demoPin).marginTop);
+  const range = demo.offsetHeight - demoPin.offsetHeight;
+  return range > 0 ? { start: Math.max(0, start), range } : null;
 }
 
-for (const tab of document.querySelectorAll<HTMLButtonElement>('[data-tab-target]')) {
-  tab.addEventListener('click', () => selectTab(tab));
+function sizeNotch() {
+  const face = FACES[demoStep];
+  if (!island || !face) return;
+  const width = Math.min(window.innerWidth - 24, FACE_WIDTH[face]);
+  // The approval card keeps the proportions of its capture (1368 x 384, radius 40).
+  const scale = width / 1368;
+  island.style.width = `${width}px`;
+  island.style.height = face === 'ask' ? `${384 * scale}px` : '48px';
+  island.style.borderRadius = face === 'ask' ? `0 0 ${40 * scale}px ${40 * scale}px` : '';
 }
+
+function showDemoStep(step: number) {
+  if (step === demoStep || !island) return;
+  const fromMenu = demoStep === 0;
+  demoStep = step;
+  beats.forEach((beat, i) => beat.classList.toggle('is-on', i === step));
+  railButtons.forEach((button, i) => button.setAttribute('aria-current', String(i === step)));
+  faces.forEach((face) => face.classList.toggle('is-on', face.dataset.face === FACES[step]));
+
+  if (step === 0) {
+    island.classList.remove('is-demo');
+    island.style.width = island.style.height = island.style.borderRadius = '';
+    return;
+  }
+  if (fromMenu) {
+    closeMenu();
+    // Pin the current size first so the width has something to animate from.
+    island.style.width = `${island.offsetWidth}px`;
+    void island.offsetWidth;
+    island.classList.add('is-demo');
+  }
+  sizeNotch();
+}
+
+function syncDemo() {
+  const metrics = demoMetrics();
+  // Past the demo the notch is the menu again.
+  if (!metrics || window.scrollY > metrics.start + metrics.range + 40) {
+    showDemoStep(0);
+    return;
+  }
+  const progress = Math.max(0, (window.scrollY - metrics.start) / metrics.range);
+  showDemoStep(Math.min(beats.length - 1, Math.floor(progress * beats.length)));
+}
+
+function goToDemoStep(step: number) {
+  const metrics = demoMetrics();
+  if (metrics) window.scrollTo({ top: metrics.start + ((step + 0.5) / beats.length) * metrics.range });
+}
+
+railButtons.forEach((button, i) => button.addEventListener('click', () => goToDemoStep(i)));
+document.getElementById('demo-allow')?.addEventListener('click', () => goToDemoStep(3));
+window.addEventListener('scroll', () => requestAnimationFrame(syncDemo), { passive: true });
+window.addEventListener('resize', () => {
+  syncDemo();
+  sizeNotch();
+});
+syncDemo();
 
 // Feature tour: page scroll picks the feature while the panel is pinned.
 // Clicking a name scrolls to its step, so scroll position stays the only state.
