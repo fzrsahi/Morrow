@@ -48,6 +48,11 @@ public struct NotchHoopsEngine: Sendable {
         case onePoint = "1P"
         case twoPoint = "2P"
         case threePoint = "3P"
+
+        /// Points for the locked zone; 0 for `random`.
+        public var points: Int {
+            ShotZone(rawValue: rawValue)?.points ?? 0
+        }
     }
 
     public static let courtWidth: Double = 460
@@ -94,7 +99,9 @@ public struct NotchHoopsEngine: Sendable {
     public private(set) var ballVY: Double = 0
     public private(set) var ballRotation: Double = 0
 
-    public private(set) var netSway: Double = 0
+    public private(set) var net = HoopNet()
+    /// True when the latest scored shot touched neither the rim nor the backboard.
+    public var lastShotWasSwish: Bool { scoredCurrentShot && !touchedRimOrBackboard }
     public private(set) var feedbackText: String?
     public private(set) var feedbackPoints: Int = 0
     public private(set) var feedbackTimer: Double = 0
@@ -127,7 +134,7 @@ public struct NotchHoopsEngine: Sendable {
 
     /// True only while physics or short feedback/net-sway animation requires frame ticks.
     public var needsTick: Bool {
-        phase == .flying || feedbackTimer > 0 || abs(netSway) > 0.01
+        phase == .flying || feedbackTimer > 0 || !net.isSettled
     }
 
     public static func shotZone(forX x: Double) -> ShotZone {
@@ -147,7 +154,7 @@ public struct NotchHoopsEngine: Sendable {
         ballsRemaining = Self.maxBalls
         hasTakenShot = false
         pickNextLaunchPosition()
-        netSway = 0
+        net = HoopNet()
         feedbackText = nil
         feedbackPoints = 0
         feedbackTimer = 0
@@ -252,19 +259,20 @@ public struct NotchHoopsEngine: Sendable {
             }
         }
 
-        if abs(netSway) > 0.01 {
-            netSway *= max(0, 1.0 - dt * 5.0)
-        } else {
-            netSway = 0
+        guard phase == .flying else {
+            net.step(dt: dt, ball: nil)
+            return
         }
-
-        guard phase == .flying else { return }
 
         let subSteps = 2
         let subDt = dt / Double(subSteps)
         for _ in 0..<subSteps {
             stepPhysics(dt: subDt)
-            if phase != .flying { break }
+            if phase != .flying {
+                net.step(dt: subDt, ball: nil)
+                break
+            }
+            net.step(dt: subDt, ball: (ballX, ballY, ballVY))
         }
     }
 
@@ -320,7 +328,8 @@ public struct NotchHoopsEngine: Sendable {
             if score > highScore {
                 highScore = score
             }
-            netSway = isSwish ? 1.0 : 0.65
+            // A swish snaps the cords down; a rattled-in shot swings them sideways.
+            net.jolt(x: isSwish ? 0 : -1.2, y: isSwish ? 2.2 : 1.2)
             feedbackText = "+\(points)"
             feedbackPoints = points
             feedbackTimer = 1.1
@@ -400,6 +409,7 @@ public struct NotchHoopsEngine: Sendable {
             ballVY -= (1.0 + restitution) * vn * ny
             touchedRimOrBackboard = true
             if vn < -40 {
+                net.jolt(x: -nx * min(1.6, -vn / 220), y: 0.6)
                 pendingSoundEvents.append(.rimOrBackboard)
             }
         }
