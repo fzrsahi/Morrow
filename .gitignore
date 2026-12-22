@@ -100,3 +100,6 @@ tickets.md
 # Local developer handoffs and research
 docs-dev/
 .signing.local
+
+# oh-my-claudecode local state
+.omc/
