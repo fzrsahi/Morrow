@@ -208,4 +208,46 @@ final class NotchHoopsEngineTests: XCTestCase {
         XCTAssertEqual(engine.phase, .ready)
         XCTAssertEqual(engine.ballsRemaining, NotchHoopsEngine.maxBalls - 1)
     }
+
+    func testNetStaysHungAndComesToRestAfterAnyShot() {
+        for dragX in stride(from: 20.0, through: 200.0, by: 12.0) {
+            for dragY in stride(from: -40.0, through: -180.0, by: -12.0) {
+                var engine = NotchHoopsEngine(positionMode: .twoPoint, initialLaunchX: 160)
+                guard engine.launch(dragDeltaX: dragX, dragDeltaY: dragY) else { continue }
+                for _ in 0..<900 where engine.needsTick {
+                    engine.step(dt: 1.0 / 60.0)
+                    for row in 0..<HoopNet.rows {
+                        for column in 0..<HoopNet.columns {
+                            let knot = engine.net.knot(column: column, row: row)
+                            let home = HoopNet.rest(column, row)
+                            XCTAssertLessThanOrEqual(hypot(knot.x - home.x, knot.y - home.y), 15.001)
+                        }
+                    }
+                }
+                XCTAssertFalse(engine.needsTick, "net or ball still moving for \(dragX), \(dragY)")
+                XCTAssertTrue(engine.net.isSettled)
+            }
+        }
+    }
+
+    func testBallDroppingThroughStretchesTheNet() {
+        var deepest = 0.0
+        for dragX in stride(from: 20.0, through: 200.0, by: 5.0) where deepest == 0 {
+            for dragY in stride(from: -50.0, through: -170.0, by: -5.0) {
+                var engine = NotchHoopsEngine(positionMode: .twoPoint, initialLaunchX: 160)
+                guard engine.launch(dragDeltaX: dragX, dragDeltaY: dragY) else { continue }
+                var stretch = 0.0
+                for _ in 0..<300 where engine.phase == .flying {
+                    engine.step(dt: 1.0 / 60.0)
+                    let bottom = engine.net.knot(column: 3, row: HoopNet.rows - 1)
+                    stretch = max(stretch, bottom.y - HoopNet.rest(3, HoopNet.rows - 1).y)
+                }
+                if engine.score > 0 {
+                    deepest = stretch
+                    break
+                }
+            }
+        }
+        XCTAssertGreaterThan(deepest, 3)
+    }
 }

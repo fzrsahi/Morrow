@@ -2661,6 +2661,7 @@ private struct GameSettingsPage: View {
     @AppStorage(SettingsKey.gameEnabled) private var gameEnabled = SettingsDefaults.gameEnabled
     @AppStorage(SettingsKey.notchHoopsHighScore) private var highScore = SettingsDefaults.notchHoopsHighScore
     @AppStorage(SettingsKey.notchHoopsPositionMode) private var positionMode = SettingsDefaults.notchHoopsPositionMode
+    @AppStorage(SettingsKey.notchHoopsCourt) private var court = SettingsDefaults.notchHoopsCourt
     @AppStorage(SettingsKey.notchHoopsSoundEnabled) private var soundEnabled = SettingsDefaults.notchHoopsSoundEnabled
 
     private func positionTitle(_ mode: NotchHoopsEngine.PositionMode) -> String {
@@ -2683,7 +2684,23 @@ private struct GameSettingsPage: View {
             }
 
             Group {
+                Section(l10n["preview"]) {
+                    NotchHoopsCourtPreview(scene: HoopsCourtScene(rawValue: court) ?? .gym)
+                }
+
                 Section(l10n["gameplay"]) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Picker("Court", selection: $court) {
+                            Text("Gym").tag(HoopsCourtScene.gym.rawValue)
+                            Text("Street at night").tag(HoopsCourtScene.street.rawValue)
+                        }
+                        .pickerStyle(.segmented)
+
+                        Text("Pixel or Modern art follows your island UI theme.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.tertiary)
+                    }
+
                     VStack(alignment: .leading, spacing: 3) {
                         Picker("Default Shooting Position", selection: $positionMode) {
                             ForEach(NotchHoopsEngine.PositionMode.allCases, id: \.self) { mode in

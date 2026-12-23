@@ -17,7 +17,13 @@ enum NotchHeightMode: String, CaseIterable {
     case custom = "custom"
 }
 
-public enum IslandUITheme: String, CaseIterable, Identifiable, Sendable {
+public /// Background scene of the Notch Hoops court. The Pixel/Modern look follows the island UI theme.
+enum HoopsCourtScene: String, CaseIterable {
+    case gym
+    case street
+}
+
+enum IslandUITheme: String, CaseIterable, Identifiable, Sendable {
     case pixel = "pixel"
     case modern = "modern"
 
@@ -420,6 +426,7 @@ enum SettingsKey {
     static let gameEnabled = "gameEnabled"
     static let notchHoopsHighScore = "notchHoopsHighScore"
     static let notchHoopsPositionMode = "notchHoopsPositionMode"
+    static let notchHoopsCourt = "notchHoopsCourt"
     static let notchHoopsSoundEnabled = "notchHoopsSoundEnabled"
 
     // Prayer & Living Diorama Clock
@@ -646,6 +653,7 @@ struct SettingsDefaults {
     static let gameEnabled = true
     static let notchHoopsHighScore = 0
     static let notchHoopsPositionMode = NotchHoopsEngine.PositionMode.random.rawValue
+    static let notchHoopsCourt = HoopsCourtScene.gym.rawValue
     static let notchHoopsSoundEnabled = true
 
     // Prayer & Living Diorama Clock
@@ -782,6 +790,7 @@ class SettingsManager {
             SettingsKey.gameEnabled: SettingsDefaults.gameEnabled,
             SettingsKey.notchHoopsHighScore: SettingsDefaults.notchHoopsHighScore,
             SettingsKey.notchHoopsPositionMode: SettingsDefaults.notchHoopsPositionMode,
+            SettingsKey.notchHoopsCourt: SettingsDefaults.notchHoopsCourt,
             SettingsKey.notchHoopsSoundEnabled: SettingsDefaults.notchHoopsSoundEnabled,
             SettingsKey.prayerCalculationMethod: SettingsDefaults.prayerCalculationMethod,
             SettingsKey.prayerHijriCalendarSource: SettingsDefaults.prayerHijriCalendarSource,
