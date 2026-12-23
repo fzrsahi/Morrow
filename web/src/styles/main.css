@@ -3,10 +3,10 @@
    ========================================================================== */
 
 :root {
-  --font-body: "Figtree", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-pixel: "Silkscreen", ui-monospace, monospace;
-  --font-modern: "Gabarito", system-ui, -apple-system, sans-serif;
+  --font-body: "Instrument Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-pixel: "Pixelify Sans", ui-monospace, monospace;
+  --font-modern: "Bricolage Grotesque", system-ui, -apple-system, sans-serif;
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -36,7 +36,7 @@ html[data-theme="pixel"] {
   --notch-border: #263447;
 
   --font-display: var(--font-pixel);
-  --display-tracking: -0.02em;
+  --display-tracking: 0;
   --r-sm: 2px;
   --r-md: 4px;
   --r-lg: 4px;
@@ -69,7 +69,7 @@ html[data-theme="modern"] {
   --notch-border: rgba(255, 255, 255, 0.08);
 
   --font-display: var(--font-modern);
-  --display-tracking: -0.035em;
+  --display-tracking: -0.03em;
   --r-sm: 10px;
   --r-md: 16px;
   --r-lg: 22px;
@@ -100,8 +100,6 @@ html {
 body {
   margin: 0;
   background-color: var(--bg);
-  background-image: var(--grid-bg);
-  background-size: var(--grid-size);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 16px;
@@ -109,6 +107,23 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
   transition: background-color 260ms var(--ease-out), color 220ms ease;
+}
+
+/* The backdrop stays put while the page scrolls, so pinned sections do not
+   look like they are drifting over it. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image: var(--grid-bg);
+  background-size: var(--grid-size);
+  pointer-events: none;
+}
+
+/* One soft light at the top; repeating it draws a seam. */
+html[data-theme="modern"] body::before {
+  background-repeat: no-repeat;
 }
 
 img {
@@ -164,6 +179,9 @@ button {
   z-index: 90;
   display: flex;
   justify-content: center;
+  align-items: flex-start;
+  /* Fixed, so the notch can grow over the page without pushing it. */
+  height: 52px;
   padding-inline: 12px;
   pointer-events: none;
 }
@@ -182,8 +200,10 @@ button {
   border-radius: 0 0 var(--r-notch) var(--r-notch);
   box-shadow: var(--shadow-notch);
   transition:
+    width 500ms var(--ease-out),
+    height 500ms var(--ease-out),
     padding 320ms var(--ease-out),
-    border-radius 280ms var(--ease-out),
+    border-radius 500ms var(--ease-out),
     transform 320ms var(--ease-out),
     background-color 240ms ease;
 }
@@ -363,207 +383,338 @@ html[data-theme="pixel"] .notch-links a[aria-current="location"] {
   transform: translateY(-4.5px) rotate(-45deg);
 }
 
-/* Single Pixel <-> Modern Mode Toggle inside the Notch */
-.theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 94px;
-  min-height: 34px;
-  padding: 0 12px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+/* Pixel / Modern segmented switch inside the notch */
+.skin-switch {
+  --seg: 86px;
+  position: relative;
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: #161d29;
+}
+
+.skin-switch::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: var(--seg);
   border-radius: var(--r-pill);
   background: var(--accent);
-  color: var(--accent-ink);
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 180ms ease, color 180ms ease, transform 120ms ease, box-shadow 180ms ease;
+  transition: transform 360ms var(--ease-out);
 }
 
-.theme-toggle:hover {
-  filter: brightness(1.06);
-}
-
-.theme-toggle:active {
-  transform: scale(0.96);
-}
-
-html[data-theme="pixel"] .theme-toggle {
-  border: 0;
-  border-radius: 0;
-  font-family: var(--font-pixel);
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  line-height: 1;
-  clip-path: polygon(
-    2px 0,
-    calc(100% - 2px) 0,
-    calc(100% - 2px) 2px,
-    100% 2px,
-    100% calc(100% - 2px),
-    calc(100% - 2px) calc(100% - 2px),
-    calc(100% - 2px) 100%,
-    2px 100%,
-    2px calc(100% - 2px),
-    0 calc(100% - 2px),
-    0 2px,
-    2px 2px
-  );
-  box-shadow:
-    inset 2px 2px 0 rgba(255, 255, 255, 0.45),
-    inset -2px -2px 0 rgba(0, 72, 60, 0.55);
-}
-
-html[data-theme="pixel"] .theme-toggle:hover {
-  background: #22f3d2;
-  filter: none;
-}
-
-html[data-theme="pixel"] .theme-toggle:active {
-  transform: translateY(1px);
-  box-shadow:
-    inset -2px -2px 0 rgba(255, 255, 255, 0.35),
-    inset 2px 2px 0 rgba(0, 72, 60, 0.65);
-}
-
-html[data-theme="modern"] .theme-toggle {
+html[data-theme="modern"] .skin-switch::before {
   background: #f8fafc;
-  color: #0c0f15;
-  border-color: rgba(255, 255, 255, 0.24);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transform: translateX(var(--seg));
 }
 
-html[data-theme="modern"] .theme-toggle:hover {
-  background: #ffffff;
-  filter: none;
-}
-
-.theme-toggle-icon {
-  display: inline-flex;
+.skin-switch button {
+  position: relative;
+  display: flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
+  gap: 6px;
+  width: var(--seg);
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--notch-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.skin-switch button svg {
+  width: 12px;
+  height: 12px;
   flex: none;
 }
 
-.toggle-glyph--modern {
-  display: none;
+html[data-theme="pixel"] .skin-switch [data-skin="pixel"],
+html[data-theme="modern"] .skin-switch [data-skin="modern"] {
+  color: #05070b;
 }
 
-.toggle-glyph--pixel {
-  display: block;
-}
-
-html[data-theme="modern"] .toggle-glyph--pixel {
-  display: none;
-}
-
-html[data-theme="modern"] .toggle-glyph--modern {
-  display: block;
-}
-
-.theme-sparks {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 200;
-  opacity: 0;
-}
-
-html.is-theme-wiping .theme-sparks {
-  opacity: 1;
-  view-transition-name: theme-sparks;
-}
-
-::view-transition-group(root) {
-  z-index: 1;
-  animation: none;
-}
-
+/* The new skin is revealed out of the notch; the script animates the clip. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
 
-::view-transition-group(theme-sparks) {
-  z-index: 10;
-  animation: none;
-}
-
-::view-transition-old(theme-sparks) {
-  display: none;
-}
-
-::view-transition-new(theme-sparks) {
-  animation: none;
-}
-
 /* ==========================================================================
-   HERO SECTION + INTERACTIVE LIVE NOTCH STAGE
+   SCROLL DEMO: the header notch plays one agent run
    ========================================================================== */
-.hero {
-  padding-top: clamp(32px, 5vw, 60px);
-  padding-bottom: clamp(44px, 6vw, 76px);
-}
-
-.hero-head {
+.demo-copy {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  gap: clamp(20px, 4vw, 48px);
-  align-items: end;
-  margin-bottom: clamp(26px, 4vw, 40px);
+  width: min(760px, calc(100% - 2 * var(--gutter)));
+  margin: 0 auto;
+  padding-block: clamp(64px, 12vh, 140px);
+  text-align: center;
 }
 
-.hero-title {
+.beat {
+  grid-area: 1 / 1;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(14px);
+  transition: opacity 250ms ease, transform 450ms var(--ease-out), visibility 250ms;
+}
+
+.beat.is-on {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 120ms;
+}
+
+.beat h1,
+.beat h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: clamp(34px, 5.2vw, 62px);
-  line-height: 1.03;
-  letter-spacing: var(--display-tracking);
   font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: var(--display-tracking);
   text-wrap: balance;
 }
 
-html[data-theme="pixel"] .hero-title {
-  font-size: clamp(24px, 3.4vw, 40px);
-  line-height: 1.12;
+.beat p {
+  max-width: 52ch;
+  margin: 14px auto 0;
+  color: var(--muted);
+  font-size: clamp(15px, 1.5vw, 18px);
 }
 
-@media (min-width: 961px) {
-  .hero-head {
-    min-height: 132px;
-    align-items: center;
+.beat .btn {
+  margin-top: 20px;
+}
+
+.demo-hint,
+.demo-rail {
+  display: none;
+}
+
+/* Pinned and scroll-driven only with script and enough height. */
+@media (min-height: 601px) {
+  html.js .demo {
+    height: 500vh;
+  }
+
+  html.js .demo-pin {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    /* Slide under the header so the notch sits on the top edge. */
+    margin-top: -52px;
+    overflow: hidden;
+  }
+
+  html.js .demo-copy {
+    padding-block: clamp(260px, 38vh, 340px) 0;
+  }
+
+  html.js .demo-hint {
+    display: block;
+    margin-top: 12px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  html.js .demo-rail {
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    transform: translateY(-50%);
   }
 }
 
-.hero-side {
-  display: grid;
-  gap: 18px;
+.demo-rail button {
+  position: relative;
+  width: 5px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 1px;
+  background: var(--line-strong);
+  cursor: pointer;
+  transition: height 200ms var(--ease-out), background-color 200ms ease;
 }
 
-.hero-lead {
-  margin: 0;
-  color: var(--muted);
-  font-size: clamp(16px, 1.4vw, 18px);
-  max-width: 52ch;
+.demo-rail button::after {
+  content: "";
+  position: absolute;
+  inset: -3px -10px;
 }
 
-.hero-actions {
+.demo-rail button[aria-current="true"] {
+  height: 14px;
+  background: var(--accent);
+}
+
+/* Notch faces shown while the demo runs */
+.notch-island.is-demo {
+  --notch-bg: #000000;
+  --notch-ink: #eef4f9;
+  max-width: none;
+  background: var(--notch-bg);
+}
+
+.notch-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: clamp(12px, 2.2vw, 28px);
+  white-space: nowrap;
+  transition: opacity 250ms ease, visibility 0s;
+}
+
+.is-demo .notch-nav {
+  opacity: 0;
+  visibility: hidden;
+  overflow: hidden;
+  transition: opacity 150ms ease, visibility 150ms;
+}
+
+.notch-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  overflow: hidden;
+  border-radius: inherit;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms ease, visibility 180ms;
+}
+
+.notch-face.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 280ms ease 180ms, visibility 0s 180ms;
+}
+
+.face-mascot {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.face-tool {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #4ade80;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.face-tool.is-idle {
+  color: #8b9bb2;
+}
+
+html[data-theme="pixel"] .face-tool {
+  font-family: var(--font-pixel);
+  font-size: 14px;
+  text-transform: uppercase;
+}
+
+.face-camera {
+  width: 9px;
+  height: 9px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: #0c1220;
+  box-shadow: inset 0 0 0 2px #05070c, 0 0 0 1px #161c28;
+}
+
+.face-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border: 1px solid #2a3342;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.face-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #33e0a6;
+}
+
+.face-term {
+  color: #00f5d4;
+  font-size: 10px;
+}
+
+.notch-face--ask {
+  display: block;
+  padding: 0;
+}
+
+/* The approval capture is cropped to the card itself. */
+.notch-face--ask img {
+  position: absolute;
+  top: 0;
+  left: -18.71%;
+  width: 137.43%;
+  max-width: none;
+}
+
+/* Sits on the Allow once button of each capture. */
+.allow-hotspot {
+  position: absolute;
+  left: 83.99%;
+  top: 81.51%;
+  width: 14.04%;
+  height: 13.54%;
+  padding: 0;
+  border: 2px solid;
+  border-radius: 4px;
+  background: transparent;
+  color: #00e5c3;
+  cursor: pointer;
+  animation: allow-ring 1.4s var(--ease-out) infinite;
+}
+
+.allow-hotspot::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+html[data-theme="modern"] .allow-hotspot {
+  left: 84.58%;
+  top: 81.77%;
+  width: 13.45%;
+  height: 14.06%;
+  border-radius: 9px;
+  color: #6ee787;
+}
+
+@keyframes allow-ring {
+  from { box-shadow: 0 0 0 0 currentColor; }
+  to { box-shadow: 0 0 0 10px transparent; }
 }
 
 .btn {
@@ -601,145 +752,10 @@ html[data-theme="pixel"] .hero-title {
   color: var(--ink);
 }
 
-/* Interactive Notch Feature Showcase */
-.notch-stage {
-  background: var(--bg-card);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  padding: clamp(14px, 2.2vw, 24px);
-  box-shadow: var(--shadow-card);
-  transition: border-radius 280ms var(--ease-out), background-color 240ms ease;
-}
-
-.stage-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding-bottom: 14px;
-  margin-bottom: 16px;
-  border-bottom: 1px solid var(--line);
-}
-
-.stage-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.stage-tab {
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line);
-  background: var(--bg-inset);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
-}
-
-.stage-tab:hover {
-  color: var(--ink);
-  border-color: var(--line-strong);
-}
-
-.stage-tab[aria-selected="true"] {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
-}
-
-.stage-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-#stage-skin-label {
-  min-width: 18ch;
-  text-align: right;
-}
-
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--r-sm);
-  background: var(--accent);
-  animation: pulse-dot 2.2s ease-out infinite;
-}
-
-.stage-frame {
-  position: relative;
-  overflow: hidden;
-  border-radius: var(--r-md);
-  background: #05070b;
-  border: 1px solid var(--line);
-}
-
-.stage-panel {
-  display: none;
-  margin: 0;
-  aspect-ratio: var(--ratio);
-}
-
-.stage-panel.is-active {
-  display: block;
-  animation: panel-enter 340ms var(--ease-out);
-}
-
-.stage-panel img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: top center;
-}
-
 /* Theme-specific image visibility */
 html[data-theme="pixel"] .shot-modern,
 html[data-theme="modern"] .shot-pixel {
   display: none;
-}
-
-.stage-caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px 24px;
-  padding-top: 14px;
-}
-
-.stage-caption h2 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: clamp(18px, 2vw, 22px);
-  letter-spacing: var(--display-tracking);
-}
-
-html[data-theme="pixel"] .stage-caption h2 {
-  font-size: clamp(15px, 1.5vw, 18px);
-  line-height: 1.25;
-}
-
-.stage-caption p {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 14.5px;
-  max-width: 68ch;
-}
-
-.stage-detail {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--muted);
 }
 
 /* ==========================================================================
@@ -1076,7 +1092,6 @@ html[data-theme="pixel"] .platform-os {
 
 .install-box > *,
 .platform-row > *,
-.hero-head > *,
 .download-head > *,
 .download-grid > * {
   min-width: 0;
@@ -1498,12 +1513,6 @@ html[data-theme="pixel"] .install-box .download-sublinks a:focus-visible {
   50% { opacity: 0.68; }
 }
 
-@keyframes pulse-dot {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
-  70% { box-shadow: 0 0 0 8px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
-
 @keyframes panel-enter {
   from {
     opacity: 0;
@@ -1547,7 +1556,6 @@ html[data-theme="pixel"] .install-box .download-sublinks a:focus-visible {
    RESPONSIVE BREAKPOINTS
    ========================================================================== */
 @media (max-width: 960px) {
-  .hero-head,
   .download-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1634,15 +1642,8 @@ html[data-theme="pixel"] .install-box .download-sublinks a:focus-visible {
     min-width: 108px;
   }
 
-  .theme-toggle {
-    min-width: 82px;
-    padding: 0 10px;
-    font-size: 11px;
-    gap: 6px;
-  }
-
-  html[data-theme="pixel"] .theme-toggle {
-    font-size: 9.5px;
+  .skin-switch {
+    --seg: 72px;
   }
 
   .menu-label {
@@ -1676,5 +1677,15 @@ html[data-theme="pixel"] .install-box .download-sublinks a:focus-visible {
   .download-meta {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  .skin-switch {
+    --seg: 36px;
+  }
+
+  .skin-switch button span {
+    display: none;
   }
 }

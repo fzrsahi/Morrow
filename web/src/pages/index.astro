@@ -12,10 +12,14 @@ import {
 // Astro's BASE_URL is "/Morrow" here; normalise it so local assets resolve
 // under the project pages URL instead of collapsing into "/Morrowassets/...".
 const base = import.meta.env.BASE_URL.replace(/\/$/, '') + '/';
-// Keep the whole capture visible in each mosaic tile, including skins with
-// slightly different heights, without adding or resampling any image.
-const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
-  Math.min(shot.pixel.width / shot.pixel.height, shot.modern.width / shot.modern.height);
+const approval = FEATURE_SHOTS.find((shot) => shot.id === 'approval')!;
+// Collapsed notch states, laid out like the app: agent mascot and tool on the
+// left, the camera in the middle, active/total sessions on the right.
+const NOTCH_STATES = [
+  { id: 'work', tool: 'Edit', active: 1 },
+  { id: 'run', tool: 'Bash', active: 1 },
+  { id: 'done', tool: '✓ Done', active: 0 },
+];
 ---
 <!doctype html>
 <html lang="en" data-theme="pixel" data-type="software" data-radius="sharp" data-buttons="solid">
@@ -41,14 +45,9 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
       const MODERN_FAVICON = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20x='5'%20y='24'%20width='5'%20height='14'%20rx='2.5'%20fill='%236C7BFF'/%3E%3Crect%20x='54'%20y='24'%20width='5'%20height='14'%20rx='2.5'%20fill='%236C7BFF'/%3E%3Crect%20x='9'%20y='8'%20width='46'%20height='48'%20rx='12'%20fill='%23CBD5E1'/%3E%3Ccircle%20cx='32'%20cy='13'%20r='2.2'%20fill='%23FFE29A'/%3E%3Crect%20x='15'%20y='18'%20width='34'%20height='25'%20rx='7.5'%20fill='%230B1020'%20stroke='%237DD3FC'%20stroke-width='1.5'/%3E%3Cg%20fill='none'%20stroke='%23A5ECFF'%20stroke-width='2.6'%20stroke-linecap='round'%3E%3Cpath%20d='M21%2030.5Q24.5%2025.5%2028%2030.5'/%3E%3Cpath%20d='M36%2030.5Q39.5%2025.5%2043%2030.5'/%3E%3Cpath%20d='M27%2036Q32%2040%2037%2036'/%3E%3C/g%3E%3Ccircle%20cx='26'%20cy='49.5'%20r='1.5'%20fill='%236C7BFF'/%3E%3Ccircle%20cx='32'%20cy='49.5'%20r='1.5'%20fill='%236C7BFF'/%3E%3Ccircle%20cx='38'%20cy='49.5'%20r='1.5'%20fill='%236C7BFF'/%3E%3C/svg%3E";
       const favicon = document.getElementById('site-favicon');
       if (favicon) favicon.setAttribute('href', theme === 'modern' ? MODERN_FAVICON : PIXEL_FAVICON);
-      // Preload the LCP capture for the saved skin before the body is parsed.
-      const preload = document.createElement('link');
-      preload.rel = 'preload';
-      preload.as = 'image';
-      preload.href = new URL('shots/app/agents-' + theme + '.webp', document.baseURI).href;
-      preload.fetchPriority = 'high';
-      document.head.appendChild(preload);
       // Only hide sections when the observer that will reveal them exists.
+      // The scroll demo needs script; without it the hero stays a plain heading.
+      document.documentElement.classList.add('js');
       if ('IntersectionObserver' in window) {
         document.documentElement.classList.add('reveal-ready');
       }
@@ -56,10 +55,10 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500;700&family=JetBrains+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500;700&family=JetBrains+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap" media="print" onload="this.media='all'">
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Geist+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600&family=Pixelify+Sans:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Geist+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600&family=Pixelify+Sans:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
   <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500;700&family=JetBrains+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Geist+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600&family=Pixelify+Sans:wght@500;600;700&display=swap">
   </noscript>
 </head>
 <body>
@@ -75,6 +74,7 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
         <path d="M18 0H0C9.941 0 18 8.059 18 18V0Z" fill="currentColor" />
       </svg>
 
+      <div class="notch-nav">
       <a class="notch-brand" href="#top">
         <span class="notch-mascot" aria-hidden="true">
           <TomoMascot idPrefix="nav" size={26} />
@@ -93,111 +93,83 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
         <span class="menu-label">Menu</span>
       </button>
 
-      <button
-        type="button"
-        class="theme-toggle"
-        id="theme-toggle"
-        aria-label="Switch to Modern Clean skin"
-        title="Switch to Modern Clean skin"
-      >
-        <span class="theme-toggle-icon" aria-hidden="true">
+      <div class="skin-switch" id="skin-switch" role="group" aria-label="Skin">
+        <button type="button" data-skin="pixel" aria-pressed="true" aria-label="Pixel skin">
           <svg class="toggle-glyph toggle-glyph--pixel" viewBox="0 0 14 14" width="14" height="14" shape-rendering="crispEdges">
             <rect x="1" y="1" width="5" height="5" fill="currentColor" />
             <rect x="8" y="1" width="5" height="5" fill="currentColor" opacity="0.55" />
             <rect x="1" y="8" width="5" height="5" fill="currentColor" opacity="0.55" />
             <rect x="8" y="8" width="5" height="5" fill="currentColor" />
           </svg>
+          <span>Pixel</span>
+        </button>
+        <button type="button" data-skin="modern" aria-pressed="false" aria-label="Modern skin">
           <svg class="toggle-glyph toggle-glyph--modern" viewBox="0 0 14 14" width="14" height="14">
             <rect x="1.5" y="1.5" width="11" height="11" rx="4" fill="none" stroke="currentColor" stroke-width="1.6" />
             <circle cx="7" cy="7" r="2.2" fill="currentColor" />
           </svg>
-        </span>
-        <span class="theme-toggle-label" id="theme-toggle-label">Pixel</span>
-      </button>
+          <span>Modern</span>
+        </button>
+      </div>
+      </div>
+
+      {NOTCH_STATES.map((state) => (
+        <div class="notch-face" data-face={state.id} aria-hidden="true">
+          <img class="face-mascot" src={base + 'shots/mascots/claude.gif'} alt="" width="30" height="30" loading="lazy" />
+          <span class={`face-tool${state.active ? '' : ' is-idle'}`}>
+            {state.active > 0 && (
+              <svg viewBox="0 0 24 24" width="11" height="11"><path fill="currentColor" d="M22 6.5a6 6 0 0 1-8.1 5.6L6 20a2.4 2.4 0 0 1-3.4-3.4l7.9-7.9A6 6 0 0 1 18 1.2l-3.7 3.7 1 3.8 3.8 1L22.8 6z" /></svg>
+            )}
+            {state.tool}
+          </span>
+          <span class="face-camera"></span>
+          <span class="face-count">
+            {state.active > 0 ? <i class="face-dot" /> : <b class="face-term">&gt;_</b>}
+            {state.active}/4
+          </span>
+        </div>
+      ))}
+
+      <div class="notch-face notch-face--ask" data-face="ask">
+        <img class="shot-pixel" src={base + approval.pixel.src} alt={approval.pixel.alt} loading="lazy" />
+        <img class="shot-modern" src={base + approval.modern.src} alt={approval.modern.alt} loading="lazy" />
+        <button type="button" class="allow-hotspot" id="demo-allow" aria-label="Allow once"></button>
+      </div>
     </div>
   </header>
 
   <main id="main">
-    <!-- Hero + Interactive Live Notch Stage -->
-    <section class="hero wrap">
-      <div class="hero-head">
-        <h1 class="hero-title">One notch panel for every coding agent.</h1>
-        <div class="hero-side">
-          <p class="hero-lead">
-            Watch Claude Code, Codex, Gemini CLI, and Cursor live beneath your MacBook camera cutout. Approve tool calls, browse Git commits, and follow synced lyrics in 8-bit Pixel or Modern Clean.
-          </p>
-          <div class="hero-actions">
+    <!-- Scroll demo: one agent run, played by the notch in the header -->
+    <section class="demo" id="demo">
+      <div class="demo-pin">
+        <div class="demo-copy">
+          <div class="beat is-on">
+            <h1>Your agents report to the notch.</h1>
+            <p>Morrow shows what Claude Code, Codex, Gemini CLI and Cursor are doing, right under your MacBook camera.</p>
             <a class="btn btn--primary" href="#install">Download for macOS</a>
-            <a class="btn btn--ghost" href="#features">Explore 8 surfaces</a>
+            <span class="demo-hint">Scroll to watch one run ↓</span>
+          </div>
+          <div class="beat">
+            <h2>Claude gets to work.</h2>
+            <p>The notch widens just enough to say what it is doing. Your work stays in front.</p>
+          </div>
+          <div class="beat">
+            <h2>It needs your OK.</h2>
+            <p>The exact command lands in the notch. Allow once, always allow, or deny. Try the button.</p>
+          </div>
+          <div class="beat">
+            <h2>One click. Back to work.</h2>
+            <p>No window switching. Claude runs the command and carries on.</p>
+          </div>
+          <div class="beat">
+            <h2>Done, and you never left.</h2>
+            <p>More than 30 tools report the same way.</p>
           </div>
         </div>
-      </div>
-
-      <div class="notch-stage" aria-label="Interactive Morrow notch preview">
-        <div class="stage-toolbar">
-          <div class="stage-tabs" role="tablist" aria-label="Morrow app tabs">
-            {FEATURE_SHOTS.map((shot, idx) => (
-              <button
-                type="button"
-                role="tab"
-                class="stage-tab"
-                id={`tab-${shot.id}`}
-                aria-controls={`panel-${shot.id}`}
-                aria-selected={idx === 0 ? 'true' : 'false'}
-                data-tab-target={shot.id}
-                data-title={shot.title}
-                data-summary={shot.summary}
-                data-detail={shot.detail}
-              >
-                {shot.label}
-              </button>
-            ))}
-          </div>
-          <div class="stage-meta">
-            <span class="live-dot" aria-hidden="true"></span>
-            <span id="stage-skin-label">SKIN: PIXEL RETRO</span>
-          </div>
-        </div>
-
-        <div class="stage-frame">
-          {FEATURE_SHOTS.map((shot, idx) => (
-            <figure
-              role="tabpanel"
-              id={`panel-${shot.id}`}
-              aria-labelledby={`tab-${shot.id}`}
-              class={`stage-panel${idx === 0 ? ' is-active' : ''}`}
-              data-tab-panel={shot.id}
-              style={`--ratio: ${tileRatio(shot)}`}
-            >
-              <img
-                class="shot-pixel"
-                src={base + shot.pixel.src}
-                alt={shot.pixel.alt}
-                width={shot.pixel.width}
-                height={shot.pixel.height}
-                loading={idx === 0 ? 'eager' : 'lazy'}
-                decoding="async"
-                fetchpriority={idx === 0 ? 'high' : undefined}
-              />
-              <img
-                class="shot-modern"
-                src={base + shot.modern.src}
-                alt={shot.modern.alt}
-                width={shot.modern.width}
-                height={shot.modern.height}
-                loading="lazy"
-                decoding="async"
-              />
-            </figure>
+        <div class="demo-rail" role="group" aria-label="Demo steps">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button type="button" aria-label={`Step ${n}`} aria-current={n === 1 ? 'true' : 'false'}></button>
           ))}
-        </div>
-
-        <div class="stage-caption">
-          <div>
-            <h2 id="stage-title">{FEATURE_SHOTS[0].title}</h2>
-            <p id="stage-summary">{FEATURE_SHOTS[0].summary}</p>
-          </div>
-          <span class="stage-detail" id="stage-detail">{FEATURE_SHOTS[0].detail}</span>
         </div>
       </div>
     </section>
@@ -593,7 +565,6 @@ const tileRatio = (shot: (typeof FEATURE_SHOTS)[number]) =>
     </div>
   </footer>
 
-  <canvas id="theme-sparks" class="theme-sparks" aria-hidden="true"></canvas>
   <script src="../scripts/site.ts"></script>
 </body>
 </html>
