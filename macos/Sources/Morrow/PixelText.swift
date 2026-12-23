@@ -21,6 +21,15 @@ public struct PixelText: View {
 
     // 5×7 binary bitmaps — each row is 5 bits, 7 rows per glyph
     public static let glyphs: [Character: [UInt8]] = [
+        "↗": [
+            0,1,1,1,1,
+            0,0,0,1,1,
+            0,0,1,0,1,
+            0,1,0,0,1,
+            1,0,0,0,0,
+            0,0,0,0,0,
+            0,0,0,0,0
+        ],
         "0": [
             0,1,1,1,0,
             1,0,0,1,1,

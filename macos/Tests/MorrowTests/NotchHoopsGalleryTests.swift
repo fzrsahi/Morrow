@@ -45,6 +45,40 @@ final class NotchHoopsGalleryTests: XCTestCase {
         )
         try OffscreenRender.writePNG(settingsCG, to: "\(outDir)/settings-game.png")
 
+        // 1b. Ready, aiming, scored and game-over states in both themes.
+        for (theme, court) in [IslandUITheme.pixel, .modern].flatMap({ theme in HoopsCourtScene.allCases.map { (theme, $0) } }) {
+            UserDefaults.standard.set(theme.rawValue, forKey: SettingsKey.islandUITheme)
+            UserDefaults.standard.set(court.rawValue, forKey: SettingsKey.notchHoopsCourt)
+
+            var scored = NotchHoopsEngine(highScore: 12, positionMode: .twoPoint, initialLaunchX: 160)
+            let swipe = findScoringSwipe(launchX: 160)
+            _ = scored.launch(dragDeltaX: swipe.dx, dragDeltaY: swipe.dy)
+            for _ in 0..<300 where scored.score == 0 { scored.step(dt: 1.0 / 60.0) }
+            for _ in 0..<12 { scored.step(dt: 1.0 / 60.0) }
+
+            var over = NotchHoopsEngine(highScore: 12, positionMode: .twoPoint, initialLaunchX: 160)
+            for _ in 0..<2000 where over.phase != .gameOver {
+                if over.phase == .ready { _ = over.launch(dragDeltaX: -60, dragDeltaY: -20) }
+                over.step(dt: 1.0 / 30.0)
+            }
+
+            let ready = NotchHoopsEngine(highScore: 12, positionMode: .twoPoint, initialLaunchX: 140)
+            let states: [(String, NotchHoopsEngine, CGSize?)] = [
+                ("ready", ready, nil),
+                ("aim", ready, CGSize(width: swipe.dx, height: swipe.dy)),
+                ("score", scored, nil),
+                ("over", over, nil),
+            ]
+            for (name, engine, drag) in states {
+                let view = arenaContainer(state: state, engine: engine, drag: drag)
+                    .frame(width: size.width, height: size.height)
+                let cg = try OffscreenRender.hosted(view, size: size, appearance: .darkAqua)
+                try OffscreenRender.writePNG(cg, to: "\(outDir)/\(theme.rawValue)-\(court.rawValue)-\(name).png")
+            }
+        }
+        UserDefaults.standard.removeObject(forKey: SettingsKey.islandUITheme)
+        UserDefaults.standard.removeObject(forKey: SettingsKey.notchHoopsCourt)
+
         // 2. Render 30fps video frames across 3PT -> 2PT -> 1PT random turns!
         let turns: [(mode: NotchHoopsEngine.PositionMode, launchX: Double)] = [
             (.threePoint, 85),
