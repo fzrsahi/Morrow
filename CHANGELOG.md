@@ -1,6 +1,6 @@
 # Changelog
 
-## [v1.0.40] - 2026-10-23
+## [v1.0.0] - 2026-12-28
 
 ### English
 - **An interrupted turn no longer rings "done".** Stopping a turn yourself (Esc in Claude Code, a stopped Hermes turn, a cancelled Cline task) played the task-complete chime as if it had finished. It now ends quietly; each agent's card behaves as before
