@@ -652,7 +652,7 @@
 - 修复 hook 脚本 socket 路径回退
 - 移除设置中多余的页面标题
 
-## [v1.0.0] - 2026-04-06
+## [v1.0.0-initial] - 2026-04-06
 
 ### English
 - Initial release

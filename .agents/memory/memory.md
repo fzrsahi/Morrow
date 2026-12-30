@@ -22,6 +22,7 @@ This folder replaces the old implementation plans and progress boards. Those doc
 | [2026-12-15.md](2026-12-15.md) | Redesign website download hub and publish macOS DMG release (#562): Built universal `Morrow.dmg` (`1.0.40`, `23,408,584` bytes, `22.3 MB`) from `main` (`7af8fc68`) and published GitHub Release … |
 | [2026-12-22.md](2026-12-22.md) | Redesign website feature layout as a scroll-driven tour (#565): Replaced the `#compare` split slider, the `#surfaces` mosaic and the `#features` alternating chapters with one `#features` section: a … |
 | [2026-12-28.md](2026-12-28.md) | Reset release version to v1.0.0 (#571): Reset the macOS app version from `1.0.40` to `1.0.0` in `macos/Info.plist`, the top `CHANGELOG.md` entry, and the website download metadata, rebuilt the … |
+| [2026-12-30.md](2026-12-30.md) | Fix duplicate v1.0.0 CHANGELOG heading in #572: Renamed the legacy 2026-04-06 `## [v1.0.0]` heading in `CHANGELOG.md` to `## [v1.0.0-initial] - 2026-04-06` so the v1.0.0 reset entry at the top is the … |
 
 <!-- END GENERATED INDEX -->
 
