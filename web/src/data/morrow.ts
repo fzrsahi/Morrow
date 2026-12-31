@@ -259,7 +259,7 @@ export const DOWNLOAD_INFO = {
     arch: 'Universal (Apple Silicon & Intel)',
     minOs: 'macOS 14+',
     sizeLabel: '22.4 MB',
-    sha256Short: '41bf3f8e5caf',
+    sha256Short: 'f5e9f53830b1',
     dmgUrl: 'https://github.com/fzrsahi/Morrow/releases/latest/download/Morrow.dmg',
     checksumsUrl: 'https://github.com/fzrsahi/Morrow/releases/latest/download/SHA256SUMS.txt',
     releaseUrl: 'https://github.com/fzrsahi/Morrow/releases/tag/v1.0.0',
