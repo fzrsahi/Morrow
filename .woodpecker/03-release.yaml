@@ -75,6 +75,7 @@ steps:
   - name: build-release-dmg
     image: bash
     environment:
+      BUILD_ARCH: universal
       CODEISLAND_WEBHOOK_SECRET:
         from_secret: codeisland_webhook_secret
       SPARKLE_PRIVATE_KEY:
